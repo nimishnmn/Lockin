@@ -78,8 +78,10 @@ pub fn build(a: &Value, glass: &Value, fs: f64, system_dark: bool, saver: bool) 
     let dark = !(light || frost);
     let (text, muted) = if frost && !light { (0x14171c, 0x4b5360) } else { (text, muted) };
     let base = if frost { Color::srgb(0xf4f4f2) } else if tint == "accent" && on { bg2.mix(accent, 0.22) } else { bg2 };
+    // Frost is a light glass with dark words: what lies under them has to be light as well.
+    let (bg, bg2) = if frost && !light { (Color::srgb(0xe6e8eb), Color::srgb(0xf4f4f2)) } else { (bg, bg2) };
     let see = g("widgetTransparency", 0.12).clamp(0.0, 0.98);
-    let alpha = ((1.0 - see) * if on { if frost { 1.25 } else { 1.12 } } else { 1.5 }).clamp(0.03, 1.0);
+    let alpha = ((1.0 - see) * if on { if frost { 1.25 } else { 1.12 } } else { 1.5 }).clamp(if frost && !light { 0.42 } else { 0.03 }, 1.0);
     let ov = if dark { Color::WHITE } else { Color::BLACK };
     T {
         dark, accent, accent2, on_accent: if lum(hx) > 0.6 { Color::srgb(0x0b0b0d) } else { Color::WHITE },
@@ -98,4 +100,19 @@ impl T {
     /// Display numbers and headings.
     pub fn d(&self, size: f32, w: f32) -> TextStyle { TextStyle::new(size * self.fs, w).lh(size * self.fs * 1.08).family(Family::Named("Space Grotesk")) }
     pub fn m(&self, size: f32) -> TextStyle { TextStyle::new(size * self.fs, 500.0).lh(size * self.fs * 1.3).family(Family::Mono) }
+}
+impl T {
+    /// The corner view lies straight on the film, so it always wears light words on dark glass.
+    pub fn on_film(mut self) -> T {
+        if self.dark { return self; }
+        let w = Color::WHITE;
+        (self.dark, self.text, self.muted) = (true, w, Color::srgb(0xb7bec8));
+        self.faint = self.muted.alpha(0.55);
+        (self.bg, self.bg2) = (Color::srgb(0x0b0b0c), Color::srgb(0x161617));
+        (self.panel, self.pop) = (self.bg2.alpha(self.panel.a), self.bg2.alpha(0.86));
+        (self.item, self.item_hi, self.line, self.rim_low) = (w.alpha(0.055), w.alpha(0.11), w.alpha(0.085), w.alpha(0.05));
+        self.rim = w.alpha(0.17);
+        self.ink = self.accent.mix(w, 0.3);
+        self
+    }
 }

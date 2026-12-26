@@ -82,7 +82,7 @@ impl S {
             }
         });
     }
-    fn song_menu(&mut self, id: &str, x: f32, y: f32) {
+    pub fn song_menu(&mut self, id: &str, x: f32, y: f32) {
         let Some(t) = m::track(self.d(), id).cloned() else { return };
         let i = || id.to_string();
         let has = |k: &str| !st(&t, k).is_empty();
@@ -107,7 +107,7 @@ impl S {
         v.push(item("trash", "Delete song", move |s, _| { let g = g.clone(); s.modal = Some(Modal::confirm("Delete this song?", "Its sound, cover and video are removed from Lockin. This can't be undone.", "Delete song", move |s, tx| s.delete_song(&g, tx))) }).danger());
         self.open_menu(x, y, st(&t, "name"), v);
     }
-    fn list_menu(&mut self, id: &str, x: f32, y: f32) {
+    pub fn list_menu(&mut self, id: &str, x: f32, y: f32) {
         let Some(p) = m::playlist(self.d(), id) else { return };
         let (name, sys, pic) = (st(p, "name").to_string(), p["system"] == json!(true), !st(p, "imageAssetPath").is_empty());
         if sys { return self.open_menu(x, y, name, vec![item("plus", "Add songs", |s, tx| s.choose_songs(tx))]); }
@@ -130,7 +130,7 @@ pub fn view(s: &S, t: &T, w: f32) -> El {
     let two = w > 1040.0;
     let (a, b) = (rise(timer(s, t), 1, t), rise(music(s, t, w), 2, t));
     let body = if two { still(row()).w_full().gap(18.0).items_start().child(a.w(372.0)).child(b.grow(1.0).flex_basis(0.0).min_w(0.0)) } else { still(col()).w_full().gap(18.0).child(a.w_full()).child(b.w_full()) };
-    scroller("tools-scroll").h_full().child(still(col()).w_full().max_w(1320.0).self_center().px(28.0).pt(28.0).pb(140.0).gap(18.0).child(rise(heading(t, "Tools", "Time and sound for deep work"), 0, t)).child(body))
+    scroller("tools-scroll").h_full().child(still(col()).w_full().max_w(1320.0).self_center().px(28.0).pt(28.0).pb(140.0).gap(18.0).child(rise(heading(t, "Tools", ""), 0, t)).child(body))
 }
 pub fn left(s: &S) -> i64 {
     let tm = &s.d()["lockIn"]["timer"];
@@ -159,8 +159,8 @@ fn timer(s: &S, t: &T) -> El {
         let c = chip(t, &format!("tp-{id}"), st(p, "label"), secs == total, move |s, _| { m::timer_set(&mut s.store.data, secs); s.save(); });
         let i2 = id.clone();
         c.motion(SNAP).on_secondary_press_local(move |s: &mut S, e: PointerEvent, _: &mut Tx| { let i = i2.clone(); s.open_menu(e.window_x, e.window_y, "Preset", vec![item("x", "Remove preset", move |s, _| { if let Some(l) = s.store.data["lockIn"]["presets"].as_array_mut() { l.retain(|p| st(p, "id") != i); } s.save(); crate::shell::tray_refresh(s); }).danger()]) })
-    })).children((!have).then(|| press(row().key("tp-add").h(30.0).px(12.0).gap(6.0).radius(15.0).center().border(1.0, t.accent.alpha(0.5)).fill(t.accent.alpha(0.1)).child(icon("plus", 12.0, t.ink)).child(tx(format!("Save {}", store::format_preset(total)), t.f(12.5, 600.0), t.ink)), "Save as a preset", move |s, tx| { let l = store::format_preset(total); if let Some(v) = s.store.data["lockIn"]["presets"].as_array_mut() { v.push(json!({"id": store::new_id("preset"), "label": l, "durationSeconds": total})); v.sort_by_key(|p| p["durationSeconds"].as_i64()); } s.save(); crate::shell::tray_refresh(s); s.toast("Preset saved. Right-click it to remove it.", tx); }).transition(Transition::scale(0.8).combined(Transition::opacity()))));
-    card(t).key("timer").padding(24.0).gap(18.0).child(row().w_full().gap(10.0).center_y().child(icon("timer", 17.0, t.ink)).child(tx("Lock-in timer", t.d(17.0, 600.0), t.text))).child(face).child(ctl).child(units).child(presets)
+    })).children((!have).then(|| press(row().key("tp-add").h(30.0).px(12.0).gap(6.0).radius(15.0).center().border(1.0, t.accent.alpha(0.5)).fill(t.accent.alpha(0.1)).child(icon("plus", 12.0, t.ink)).child(tx(format!("Save {}", store::format_preset(total)), t.f(12.5, 600.0), t.ink)), "Save as a preset", move |s, tx| { let l = store::format_preset(total); if let Some(v) = s.store.data["lockIn"]["presets"].as_array_mut() { v.push(json!({"id": store::new_id("preset"), "label": l, "durationSeconds": total})); v.sort_by_key(|p| p["durationSeconds"].as_i64()); } s.save(); crate::shell::tray_refresh(s); s.toast("Preset saved", tx); }).transition(Transition::scale(0.8).combined(Transition::opacity()))));
+    card(t).key("timer").matched("c-1a").padding(24.0).gap(18.0).child(row().w_full().gap(10.0).center_y().child(icon("timer", 17.0, t.ink)).child(tx("Lock-in timer", t.d(17.0, 600.0), t.text))).child(face).child(ctl).child(units).child(presets)
 }
 
 fn music(s: &S, t: &T, w: f32) -> El {
@@ -185,7 +185,7 @@ fn music(s: &S, t: &T, w: f32) -> El {
     let tools = row().w_full().flex_wrap().gap(9.0).center_y().child(el().grow(1.0).min_w(170.0).child(input(t, "search", &s.search, "Search songs", |s| Some(&mut s.search)).h(38.0).py((38.0 - 14.0 * t.fs * 1.36) / 2.0).radius(19.0)))
         .children((!sys).then(|| btn(t, "pl-pick", "music", "Choose songs", false, move |s, _| s.modal = Some(Modal::Songs(c2.clone()))))).child(btn(t, "add-songs", "plus", "Add files", false, |s, tx| s.choose_songs(tx))).child(btn(t, "yt-open", "download", "YouTube", true, |s, _| { s.modal = Some(Modal::YouTube); if s.yt.version.is_empty() { job(youtube::status, |s, v, _| { s.yt.version = if v["ok"] == json!(true) { st(&v, "version").into() } else { String::new() }; if v["ok"] != json!(true) { s.yt.note = st(&v, "error").into(); s.yt.bad = true; } }); } }));
     let list = if songs.is_empty() { empty(t, "music", if !q.is_empty() { "No songs match." } else if sys { "No songs yet. Drop some here." } else { "This playlist is empty." }) } else { col().w_full().gap(3.0).children(songs.iter().enumerate().map(|(i, x)| song_row(s, t, x, &cid, i, w))) };
-    (if s.drop_hover { card(t).border(2.0, t.accent) } else { card(t) }).key("music-card").padding(22.0).gap(15.0)
+    (if s.drop_hover { card(t).border(2.0, t.accent) } else { card(t) }).key("music-card").matched("c-1b").padding(22.0).gap(15.0)
         .child(row().w_full().justify_between().center_y().child(row().gap(10.0).center_y().child(icon("music", 17.0, t.ink)).child(tx("Focus audio", t.d(17.0, 600.0), t.text))).children(s.yt.job.is_some().then(|| press(row().key("dl-chip").h(28.0).px(12.0).gap(8.0).radius(14.0).center().fill(t.accent.alpha(0.16)).child(icon("download", 13.0, t.ink)).child(tx(format!("{:.0}%", s.yt.pct), t.m(11.5), t.text)), "Show the download", |s, _| s.modal = Some(Modal::YouTube)))))
         .child(shelf).child(tools).child(list.key(format!("songs-{cid}")).transition(Transition::opacity().combined(slide(10.0))))
         .on_drop_files(|s: &mut S, p: &[PathBuf], tx: &mut Tx| { s.drop_hover = false; s.add_songs(p.to_vec(), tx) }).on_drop_hover(|s: &mut S, on: bool, _: &mut Tx| s.drop_hover = on)
@@ -221,8 +221,7 @@ pub fn youtube(s: &S, t: &T) -> El {
     let busy = y.job.is_some();
     let go = |s: &mut S, tx: &mut Tx| { let (u, v) = (s.yt.url.text.clone(), s.yt.video); s.yt_start(u, store::new_id("track"), Want { audio: true, video: v }, tx) };
     let mut c = col().w_full().gap(14.0).child(tx("From YouTube", t.d(22.0, 600.0), t.text)).child(input(t, "yt-url", &y.url, "https://www.youtube.com/watch?v=…", |s| Some(&mut s.yt.url)).autofocus().on_submit(go))
-        .child(row().child(seg(t, "yt-want", &opts(&[("audio", "Song only"), ("video", "Song and video")]), if y.video { "video" } else { "audio" }, |s, v, _| s.yt.video = v == "video")))
-        .child(tx("The video plays as the wallpaper while its song is on.", t.f(12.0, 450.0), t.muted));
+        .child(row().child(seg(t, "yt-want", &opts(&[("audio", "Song only"), ("video", "Song and video")]), if y.video { "video" } else { "audio" }, |s, v, _| s.yt.video = v == "video")));
     if busy {
         c = c.child(col().key("yt-busy").w_full().gap(7.0).child(row().w_full().justify_between().child(tx(y.note.clone(), t.f(12.5, 550.0), t.text)).child(tx(format!("{:.0}%", y.pct), t.m(12.0), t.muted))).child(el().w_full().h(7.0).radius(3.5).fill(t.item_hi).clip_rounded(3.5).child(el().h(7.0).radius(3.5).w_frac((y.pct / 100.0) as f32).gradient(t.accent2, t.accent).motion(SOFT))).transition(Transition::opacity()));
     } else if !y.note.is_empty() { c = c.child(row().w_full().padding(12.0).gap(10.0).radius(13.0).fill(Color::srgb(if y.bad { BAD } else { OK }).alpha(0.12)).child(icon(if y.bad { "alert" } else { "done" }, 16.0, Color::srgb(if y.bad { BAD } else { OK }))).child(tx(y.note.clone(), t.f(12.5, 500.0), t.text).wrap().shrink())); }

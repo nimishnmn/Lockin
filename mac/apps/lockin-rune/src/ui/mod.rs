@@ -1,7 +1,7 @@
 //! The window: wallpaper, visualiser, top bar, the page, the music bar, and what floats above.
 
 pub mod kit; pub mod menus; pub mod sheets;
-mod bars; mod calendar; mod locks; mod pulse; mod settings; mod tasks; mod tools;
+mod bars; mod calendar; mod corner; mod locks; mod pulse; mod settings; mod tasks; mod tools;
 use crate::{state::S, viz};
 use kit::*;
 use std::sync::LazyLock;
@@ -14,6 +14,7 @@ pub fn view(s: &S, cx: &mut Cx<S>) -> El {
     let (w, h) = (w / k, h / k);
     viz::resize(w, h);
     let t = s.theme(cx.system_dark());
+    let t = if s.corners() && (s.wall.is_some() || s.song_video_on()) { t.on_film() } else { t };
     let narrow = w < 1080.0;
     cx.foreground(t.text);
     let mut root = el().w_full().h_full().child(backdrop(s, &t, w, h));
@@ -24,11 +25,15 @@ pub fn view(s: &S, cx: &mut Cx<S>) -> El {
         // The new page's cards glide in from the side its tab sits on; the old page leaves the other way.
         let d = if s.dir == 0 { 1.0 } else { s.dir as f32 };
         set_motion(d, t.motion, s.pref_on("blurPages", true), s.pref_on("blurScroll", true));
-        let page = match s.page { 0 => pulse::view(s, &t, w), 1 => tools::view(s, &t, w), 2 => tasks::view(s, &t, w), 3 => calendar::view(s, &t, w, h), 4 => locks::view(s, &t, w), 5 => settings::view(s, &t, w), _ => settings::about(s, &t) };
-        let stage = el().w_full().grow(1.0).min_h(0.0).child(
+        let zen = s.corners();
+        let page = if zen { corner::view(s, &t, w, h, narrow) } else { match s.page { 0 => pulse::view(s, &t, w), 1 => tools::view(s, &t, w), 2 => tasks::view(s, &t, w), 3 => calendar::view(s, &t, w, h), 4 => locks::view(s, &t, w), 5 => settings::view(s, &t, w), _ => settings::about(s, &t) } };
+        // Switching view, the old one just goes; shared panels fly to their corners.
+        let off = if s.dir == 0 { 0.0 } else { -90.0 * d };
+        let stage = el().key("stage"); let stage = if zen { stage.pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)) } else { stage.w_full().grow(1.0).min_h(0.0) };
+        let stage = stage.child(
             // (never blurred as a whole: glass inside a blurred group has nothing behind it to frost)
-            page.key(format!("page-{}", s.page)).pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-                .transition(Transition::asymmetric(Transition::offset(0.0, 0.0), Transition::offset(-90.0 * d, 0.0).fade_last(0.02))).transition_motion(Curve::tween(0.001, Easing::LINEAR), Curve::tween(0.09, Easing::EASE_IN)));
+            page.key(format!("page-{}{}", if zen { "c" } else { "" }, s.page)).pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                .transition(Transition::asymmetric(Transition::offset(0.0, 0.0), Transition::offset(off, 0.0).fade_last(0.02))).transition_motion(Curve::tween(0.001, Easing::LINEAR), Curve::tween(0.09, Easing::EASE_IN)));
         root = root.child(col().key("chrome").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).child(bars::top(s, &t, w, narrow)).child(stage)
             .transition(Transition::opacity().combined(Transition::scale(1.02))));
         root = root.children(bars::music(s, &t, w, narrow));
@@ -37,6 +42,7 @@ pub fn view(s: &S, cx: &mut Cx<S>) -> El {
     root = root.children(sheets::view(s, &t, w, h)).children(menus::view(s, &t, w, h)).child(toasts(s, &t));
     root = root.children(place_editor(s, &t, w, h));
     if s.focus_view { root = root.child(el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).window_drag().on_press(|_: &mut S| {})); }
+    if s.demo_guide { root = root.child(crate::shell::demo_guide(s)); }
     if s.demo_block { root = root.child(crate::shell::demo_block(w, h)); }
     root
 }
@@ -54,7 +60,7 @@ fn visualiser(s: &S) -> El {
     let look = s.look(s.mode());
     let film = full(el());
     let film = match (&s.wall, &s.play.video) {
-        (_, Some(v)) if s.song_video_on() => film.video(v, SurfaceFit::Fill),
+        (_, Some(v)) if s.film_shown() => film.video(v, SurfaceFit::Fill),
         (Some(w), _) => match &w.player { Some(p) => film.video(p, SurfaceFit::Fill), None => match s.pic(look["wallpaperAssetPath"].as_str().unwrap_or(""), 2200.0) { Some(p) => film.pixels_fit(&p, SurfaceFit::Fill), None => film.fill(Color::WHITE.alpha(0.7)) } },
         _ => film.fill(Color::WHITE.alpha(0.7)),
     };
@@ -121,15 +127,25 @@ fn backdrop(s: &S, t: &crate::theme::T, w: f32, h: f32) -> El {
     let fade = |e: El| e.transition(Transition::opacity()).transition_motion(Curve::tween(0.7, Easing::EASE_IN_OUT), Curve::tween(0.6, Easing::EASE_IN_OUT));
     let mut b = full(el().key("backdrop")).fill(t.bg).opacity(alpha).opacity_motion(SOFT);
     // two slow colour pools, so a bare window still has depth
-    b = b.child(el().absolute(w * -0.15, h * -0.35).size(w * 0.8, w * 0.8).radial_gradient([0.5, 0.5], w * 0.4, [(0.0, t.accent.alpha(0.20)), (1.0, t.accent.alpha(0.0))]))
-        .child(el().absolute(w * 0.5, h * 0.35).size(w * 0.75, w * 0.75).radial_gradient([0.5, 0.5], w * 0.375, [(0.0, t.accent2.alpha(0.13)), (1.0, t.accent2.alpha(0.0))]));
+    if s.wall.is_none() { b = b.child(el().absolute(w * -0.15, h * -0.35).size(w * 0.8, w * 0.8).radial_gradient([0.5, 0.5], w * 0.4, [(0.0, t.accent.alpha(0.20)), (1.0, t.accent.alpha(0.0))]))
+        .child(el().absolute(w * 0.5, h * 0.35).size(w * 0.75, w * 0.75).radial_gradient([0.5, 0.5], w * 0.375, [(0.0, t.accent2.alpha(0.13)), (1.0, t.accent2.alpha(0.0))])); }
     if let Some(wl) = &s.wall {
         let e = full(el().key(format!("wall-{}", wl.path.display())));
         let e = match &wl.player { Some(p) => e.video(p, SurfaceFit::Fill), None => match s.pic(look["wallpaperAssetPath"].as_str().unwrap_or(""), 2200.0) { Some(p) => e.pixels_fit(&p, SurfaceFit::Fill), None => e } };
         b = b.child(fade(if blur > 0.5 { e.blur(blur) } else { e }));
     }
-    if song { if let Some(v) = &s.play.video { b = b.child(fade(full(el().key(format!("song-{}", s.play.id))).video(v, SurfaceFit::Fill))); } }
-    if (s.wall.is_some() || song) && !s.focus_view { b = b.child(full(el().key("veil")).gradient(t.bg.alpha(if t.dark { 0.42 } else { 0.78 }), t.bg.alpha(if t.dark { 0.20 } else { 0.42 })).transition(Transition::opacity())); }
+    // A film is on the page from the start, all but invisible, so it can load; it fades in once it moves.
+    let gone = |e: El| e.transition(Transition::asymmetric(Transition::none(), Transition::opacity())).transition_motion(Curve::tween(0.001, Easing::LINEAR), Curve::tween(0.6, Easing::EASE_IN_OUT));
+    if song {
+        if let Some((n, v)) = &s.old_film { b = b.child(gone(full(el().key(format!("song-{n}"))).video(v, SurfaceFit::Fill))); }
+        if let Some(v) = &s.play.video { b = b.child(gone(full(el().key(format!("song-{}", s.play.n))).video(v, SurfaceFit::Fill).opacity(if s.play.film_on { 1.0 } else { 0.012 }).opacity_motion(Curve::tween(0.7, Easing::EASE_IN_OUT)))); }
+    }
+    // the corner view leaves the film clear and only shades the corners its panels sit in
+    if s.corners() && !s.focus_view {
+        let r = w.min(h * 1.6) * 0.46; let shade = |x: f32, y: f32| el().absolute(x - r, y - r).size(r * 2.0, r * 2.0).radial_gradient([0.5, 0.5], r, [(0.0, t.bg.alpha(0.62)), (0.55, t.bg.alpha(0.26)), (1.0, t.bg.alpha(0.0))]);
+        b = b.child(full(el().key("shade")).child(shade(0.0, 0.0)).child(shade(w, 0.0)).child(shade(0.0, h)).child(shade(w, h)).transition(Transition::opacity()));
+    }
+    if (s.wall.is_some() || song) && !s.focus_view && !s.corners() { b = b.child(full(el().key("veil")).gradient(t.bg.alpha(if t.dark { 0.42 } else { 0.78 }), t.bg.alpha(if t.dark { 0.20 } else { 0.42 })).transition(Transition::opacity())); }
     b
 }
 /// A picture in a circle, at the zoom and place chosen in Settings.

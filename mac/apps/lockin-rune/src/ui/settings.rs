@@ -7,10 +7,9 @@ use rune_kit::{ColorPicker, Hsv, Kit};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
-const TILES: [(&str, &str, &str); 7] = [
-    ("palette", "Appearance", "Theme, wallpaper, panels and motion"), ("music", "Audio Player", "Visualiser and shortcuts"), ("alert", "Alert", "What plays when you drift off"),
-    ("bell", "Timer Bell", "The sound when time's up"), ("shield", "Lock-in Mode Enforcement", "Hard stop and block screen"), ("eye", "Tracker", "How often it looks, and at launch"), ("folder", "Offline Data", "Where it lives, and backups"),
-];
+const TILES: [(&str, &str); 7] = [("palette", "Appearance"), ("music", "Audio Player"), ("alert", "Alert"), ("bell", "Timer Bell"), ("shield", "Lock-in Mode Enforcement"), ("eye", "Tracker"), ("folder", "Offline Data")];
+/// The tiles, for the corner view.
+pub fn tiles() -> &'static [(&'static str, &'static str)] { &TILES }
 fn field<'a>(s: &'a S, k: &str) -> &'a TextEdit { static E: std::sync::OnceLock<TextEdit> = std::sync::OnceLock::new(); s.fields.get(k).unwrap_or_else(|| E.get_or_init(|| TextEdit::new(""))) }
 fn hsv(h: &str) -> Hsv { Hsv::from_hex(h).unwrap_or_else(|| Hsv::from_hex("#42d392").unwrap()) }
 
@@ -141,35 +140,22 @@ impl S {
 
 pub fn view(s: &S, t: &T, w: f32) -> El {
     let n = if w > 1080.0 { 3 } else if w > 700.0 { 2 } else { 1 };
-    let chips = |i: usize| -> Vec<String> {
-        let a = s.look(s.mode());
-        let onoff = |b: bool| if b { "On".to_string() } else { "Off".into() };
-        match i {
-            0 => vec![theme::preset(st(a, "theme")).name.into(), if s.pref("glass")["on"] == json!(false) { "Solid".into() } else { "Glass".into() }],
-            1 => vec![viz::style(st(&s.viz(), "style")).name.into(), onoff(s.viz()["on"] != json!(false))],
-            2 => vec![Some(st(s.set("alertSound"), "fileName")).filter(|x| !x.is_empty()).unwrap_or("System sound").into()],
-            3 => vec![Some(st(&s.d()["lockIn"]["bell"], "fileName")).filter(|x| !x.is_empty()).unwrap_or("Glass").into()],
-            4 => vec![st(&s.block_cfg(), "title").into()],
-            5 => vec![onoff(s.pref_on("tracking", true)), format!("every {} s", s.set("trackingIntervalSeconds"))],
-            _ => vec![format!("autosave {} s", s.set("autoSaveIntervalSeconds")), if s.set("autoBackup")["enabled"] == json!(true) { "daily backup".into() } else { "no backup".into() }],
-        }
-    };
-    let tiles: Vec<El> = TILES.iter().enumerate().map(|(i, (ic, name, sub))| rise(press(card(t).key(format!("tile-{i}")).grow(1.0).flex_basis(0.0).min_w(0.0).h(172.0).padding(20.0).justify_between().hover_scale(1.015).hover_border(t.accent.alpha(0.5))
+    let tiles: Vec<El> = TILES.iter().enumerate().map(|(i, (ic, name))| rise(press(card(t).key(format!("tile-{i}")).grow(1.0).flex_basis(0.0).min_w(0.0).h(124.0).padding(20.0).justify_between().hover_scale(1.015).hover_border(t.accent.alpha(0.5))
         .child(row().w_full().justify_between().child(row().size(42.0, 42.0).radius(13.0).center().fill(t.accent.alpha(0.16)).border(1.0, t.accent.alpha(0.24)).child(icon(ic, 20.0, t.ink))).child(icon("right", 16.0, t.faint)))
-        .child(col().w_full().gap(3.0).child(line(*name, t.d(16.5, 600.0), t.text)).child(line(*sub, t.f(12.5, 450.0), t.muted)).child(row().pt(6.0).gap(6.0).children(chips(i).into_iter().map(|c| row().h(22.0).px(9.0).radius(11.0).center().min_w(0.0).fill(t.item).child(line(c, t.f(11.0, 600.0), t.muted)))))), name, move |s, _| s.open_settings(i)), i + 1, t)).collect();
+        .child(line(*name, t.d(16.5, 600.0), t.text)), name, move |s, _| s.open_settings(i)), i + 1, t)).collect();
     let mut grid = still(col()).w_full().gap(16.0);
     let mut it = tiles.into_iter().peekable();
     while it.peek().is_some() { let mut r = still(row()).w_full().gap(16.0); for _ in 0..n { r = r.child(it.next().unwrap_or_else(|| el().grow(1.0).flex_basis(0.0).min_w(0.0).padding(20.0))); } grid = grid.child(r); }
-    scroller("set-scroll").h_full().child(still(col()).w_full().max_w(1180.0).self_center().px(28.0).pt(28.0).pb(140.0).gap(20.0).child(rise(heading(t, "Settings", "Make it yours"), 0, t)).child(grid))
+    scroller("set-scroll").h_full().child(still(col()).w_full().max_w(1180.0).self_center().px(28.0).pt(28.0).pb(140.0).gap(20.0).child(rise(heading(t, "Settings", ""), 0, t)).child(grid))
 }
 
 // ───────── the windows ─────────
-fn sec(t: &T, title: &str) -> El { col().w_full().gap(13.0).pt(6.0).child(cap(t, title)) }
+fn sec(t: &T, title: &str) -> El { let c = col().w_full().gap(13.0); if title.is_empty() { c } else { c.pt(6.0).child(cap(t, title)) } }
 fn rule(t: &T) -> El { el().w_full().h(1.0).fill(t.line) }
 fn lab(t: &T, title: &str, e: El) -> El { row().w_full().gap(12.0).justify_between().center_y().child(tx(title, t.f(13.5, 600.0), t.text)).child(e) }
 
 pub fn window(s: &S, t: &T, i: usize) -> (El, f32) {
-    let head = row().w_full().gap(13.0).center_y().pr(36.0).child(row().size(40.0, 40.0).radius(13.0).center().fill(t.accent.alpha(0.16)).child(icon(TILES[i].0, 19.0, t.ink))).child(col().child(tx(TILES[i].1, t.d(20.0, 600.0), t.text)).child(tx(TILES[i].2, t.f(12.5, 450.0), t.muted)));
+    let head = row().w_full().gap(13.0).center_y().pr(36.0).child(row().size(40.0, 40.0).radius(13.0).center().fill(t.accent.alpha(0.16)).child(icon(TILES[i].0, 19.0, t.ink))).child(line(TILES[i].1, t.d(20.0, 600.0), t.text).grow(1.0));
     let (body, w) = match i { 0 => (appearance(s, t), 640.0), 1 => (player(s, t), 640.0), 2 => (alert(s, t), 480.0), 3 => (bell(s, t), 480.0), 4 => (block(s, t), 540.0), 5 => (tracker(s, t), 480.0), _ => (data(s, t), 600.0) };
     (col().w_full().gap(18.0).child(head).child(body), w)
 }
@@ -210,12 +196,12 @@ fn appearance(s: &S, t: &T) -> El {
     if has { btns = btns.child(btn(t, "wall-rm", "x", "Remove", false, |s, _| { let md = s.set_mode_tab.clone(); s.set_look(&md, "wallpaperAssetPath", json!("")); s.set_look(&md, "wallpaperImageName", json!("")); if md == s.mode() { s.wall = None; } files::remove_wallpapers(&s.store.assets_dir(), &md); s.sync_wall(); })); }
     let wall = row().key("wall-drop").w_full().padding(12.0).gap(15.0).radius(18.0).center_y().fill(if s.drop_hover { t.accent.alpha(0.16) } else { t.item }).border(1.0, if s.drop_hover { t.accent } else { t.line }).child(thumb).child(col().grow(1.0).min_w(0.0).gap(8.0).child(line(if has { st(a, "wallpaperImageName") } else { "Drop a picture or video here" }, t.f(13.0, 600.0), t.text)).child(btns))
         .on_drop_files(|s: &mut S, p: &[PathBuf], tx: &mut Tx| { s.drop_hover = false; if let Some(p) = p.first() { s.set_wallpaper(p.clone(), tx) } }).on_drop_hover(|s: &mut S, on: bool, _: &mut Tx| s.drop_hover = on);
-    let mut wp = sec(t, "Behind everything").child(wall).children(has.then(|| field_slider(t, "wblur", "Blur", format!("{:.0} px", num("wallpaperBlur", 0.0)), num("wallpaperBlur", 0.0), 0.0, 60.0, 1.0, |s, v, _, _| s.lk("wallpaperBlur", json!(v)))));
+    let mut wp = sec(t, "").child(wall).children(has.then(|| field_slider(t, "wblur", "Blur", format!("{:.0} px", num("wallpaperBlur", 0.0)), num("wallpaperBlur", 0.0), 0.0, 60.0, 1.0, |s, v, _, _| s.lk("wallpaperBlur", json!(v)))));
     if vid {
         let ws = s.pref("wallSound");
         let on = ws["on"] == json!(true);
-        wp = wp.child(toggle_row(t, "ws", "Wallpaper sound", "Play the video's own sound", on, move |s, _| { s.set_in("wallSound", "on", json!(!on)); s.wall_state(); }));
-        if on { let (v, z) = (ws["volume"].as_f64().unwrap_or(0.5), ws["viz"] == json!(true)); wp = wp.child(field_slider(t, "wsv", "Volume", format!("{:.0}%", v * 100.0), v, 0.0, 1.0, 0.01, |s, v, _, _| { s.set_in("wallSound", "volume", json!(v)); s.wall_state(); })).child(toggle_row(t, "wsz", "Visualiser follows it", "When no song is playing", z, move |s, _| { s.set_in("wallSound", "viz", json!(!z)); s.feed_viz(); })); }
+        wp = wp.child(toggle_row(t, "ws", "Wallpaper sound", on, move |s, _| { s.set_in("wallSound", "on", json!(!on)); s.wall_state(); }));
+        if on { let (v, z) = (ws["volume"].as_f64().unwrap_or(0.5), ws["viz"] == json!(true)); wp = wp.child(field_slider(t, "wsv", "Volume", format!("{:.0}%", v * 100.0), v, 0.0, 1.0, 0.01, |s, v, _, _| { s.set_in("wallSound", "volume", json!(v)); s.wall_state(); })).child(toggle_row(t, "wsz", "Visualiser follows it", z, move |s, _| { s.set_in("wallSound", "viz", json!(!z)); s.feed_viz(); })); }
     }
     let on = g["on"].as_bool().unwrap_or(true);
     let edge = g["edge"] == json!(true);
@@ -224,18 +210,17 @@ fn appearance(s: &S, t: &T) -> El {
     if on { gl = gl.child(lab(t, "Tint", seg(t, "tint", &opts(&[("smoke", "Smoke"), ("frost", "Frost"), ("accent", "Accent")]), g["tint"].as_str().unwrap_or("smoke"), |s, v, _| s.set_in("glass", "tint", json!(v))))); }
     let pct = |v: f64| format!("{:.0}%", v * 100.0);
     gl = gl.child(field_slider(t, "wtr", "Transparency", pct(num("widgetTransparency", 0.12)), num("widgetTransparency", 0.12), 0.0, 0.98, 0.01, |s, v, _, _| s.lk("widgetTransparency", json!(v)))).child(field_slider(t, "wbl", "Background blur", format!("{:.0} px", num("widgetBlur", 22.0)), num("widgetBlur", 22.0), 0.0, 60.0, 1.0, |s, v, _, _| s.lk("widgetBlur", json!(v))))
-        .child(toggle_row(t, "edge", "Accent edge light", "Panel edges glow in your colour", edge, move |s, _| s.set_in("glass", "edge", json!(!edge))));
+        .child(toggle_row(t, "edge", "Accent edge light", edge, move |s, _| s.set_in("glass", "edge", json!(!edge))));
     let co = num("corners", 100.0);
     let shape = sec(t, "Shape").child(field_slider(t, "rnd", "Corner roundness", format!("{co:.0}%"), co, 0.0, 150.0, 5.0, |s, v, _, _| s.lk("corners", json!(v))));
     let (bp, bs) = (s.pref_on("blurPages", true), s.pref_on("blurScroll", true));
-    let calm = s.saver();
-    let mut mo = sec(t, "Motion blur").child(toggle_row(t, "mb", "Motion blur", if calm { "Off while Power saver is on" } else { "Things smear in the direction they move" }, mb, move |s, _| s.lk("motionBlurEnabled", json!(!mb))));
+    let mut mo = sec(t, "").child(toggle_row(t, "mb", "Motion blur", mb, move |s, _| s.lk("motionBlurEnabled", json!(!mb))));
     if mb { mo = mo.child(field_slider(t, "mbv", "Amount", format!("{:.0}%", num("motionBlur", 50.0)), num("motionBlur", 50.0), 0.0, 100.0, 1.0, |s, v, _, _| s.lk("motionBlur", json!(v))))
-        .child(toggle_row(t, "mbp", "When changing pages", "Cards blur sideways as they slide in", bp, move |s, _| s.set_pref("blurPages", json!(!bp)))).child(toggle_row(t, "mbs", "When scrolling", "Pages and lists blur up and down", bs, move |s, _| s.set_pref("blurScroll", json!(!bs)))); }
+        .child(toggle_row(t, "mbp", "When changing pages", bp, move |s, _| s.set_pref("blurPages", json!(!bp)))).child(toggle_row(t, "mbs", "When scrolling", bs, move |s, _| s.set_pref("blurScroll", json!(!bs)))); }
     let (sc, tb, wa, wb, fs) = (s.pref_num("scale", 100.0), s.pref_num("topbar", 100.0), s.pref_num("winAlpha", 100.0), s.pref_on("winBlur", true), s.set("fontScale").as_f64().unwrap_or(1.0));
-    let size = sec(t, "Size and window").child(lab(t, "Interface size  ⌘+ ⌘− ⌘0", stepper(t, "gui", format!("{sc:.0}%"), |s, by| s.zoom(by)))).child(field_slider(t, "fs", "Text size", pct(fs), fs, 0.8, 1.35, 0.05, |s, v, _, _| { s.store.data["settings"]["fontScale"] = json!((v * 100.0).round() / 100.0); s.save(); }))
+    let size = sec(t, "").child(lab(t, "Interface size  ⌘+ ⌘− ⌘0", stepper(t, "gui", format!("{sc:.0}%"), |s, by| s.zoom(by)))).child(field_slider(t, "fs", "Text size", pct(fs), fs, 0.8, 1.35, 0.05, |s, v, _, _| { s.store.data["settings"]["fontScale"] = json!((v * 100.0).round() / 100.0); s.save(); }))
         .child(field_slider(t, "tb", "Top bar size", format!("{tb:.0}%"), tb, 80.0, 130.0, 5.0, |s, v, _, _| s.set_pref("topbar", json!(v)))).child(field_slider(t, "wa", "Window opacity", format!("{wa:.0}%"), wa, 0.0, 100.0, 1.0, |s, v, _, tx| { s.set_pref("winAlpha", json!(v)); s.window_glass(tx); }))
-        .children((wa < 99.5).then(|| toggle_row(t, "wb", "Blur the desktop behind", "", wb, move |s, tx| { s.set_pref("winBlur", json!(!wb)); s.window_glass(tx); })));
+        .children((wa < 99.5).then(|| toggle_row(t, "wb", "Blur the desktop behind", wb, move |s, tx| { s.set_pref("winBlur", json!(!wb)); s.window_glass(tx); })));
     let tint = num("themeTint", 100.0);
     let tab = s.look_tab;
     let page = match tab {
@@ -246,14 +231,14 @@ fn appearance(s: &S, t: &T) -> El {
         _ => {
             let n = own.len();
             let save = (n < 10).then(|| btn(t, "my-add", "plus", "Save these colours", false, |s, tx| { let a = s.look(&s.set_mode_tab).clone(); let mut l = s.pref("myThemes").as_array().cloned().unwrap_or_default(); l.push(json!({"theme": st(&a, "theme"), "primaryColor": st(&a, "primaryColor"), "secondaryColor": st(&a, "secondaryColor"), "themeTint": a["themeTint"].as_f64().unwrap_or(100.0)})); s.set_pref("myThemes", json!(l)); s.toast("Saved to your themes", tx); }));
-            let yours = sec(t, "Yours").children((n > 0).then(|| rows_of(&mut own, 5))).children((n == 0).then(|| tx("Change the colours below, then save them here to switch back any time.", t.f(12.5, 500.0), t.muted).wrap().w_full())).child(row().children(save));
+            let yours = sec(t, "Yours").children((n > 0).then(|| rows_of(&mut own, 5))).child(row().children(save));
             col().gap(17.0).child(sec(t, "Dark").child(grid(false))).child(sec(t, "Light").child(grid(true))).child(rule(t))
                 .child(sec(t, "Adjust").child(pick("primaryColor", "Main colour", "#42d392")).child(pick("secondaryColor", "Second colour", "#5bc0eb")).child(field_slider(t, "tht", "Theme strength", format!("{tint:.0}%"), tint, 0.0, 200.0, 5.0, |s, v, _, _| s.lk("themeTint", json!(v)))))
                 .child(rule(t)).child(yours).child(rule(t))
-                .child(row().w_full().gap(9.0).justify_between().center_y().child(tx("Share a look as a file", t.f(12.5, 500.0), t.muted)).child(row().gap(9.0).child(btn(t, "pin", "download", "Import", false, |s, tx| s.preset_in(tx))).child(btn(t, "pout", "upload", "Export", false, |s, tx| s.preset_out(tx)))))
+                .child(row().w_full().gap(9.0).center_y().child(row().gap(9.0).child(btn(t, "pin", "download", "Import", false, |s, tx| s.preset_in(tx))).child(btn(t, "pout", "upload", "Export", false, |s, tx| s.preset_out(tx)))))
         }
     };
-    col().w_full().gap(17.0).child(lab(t, "Editing the look of", seg(t, "prof", &opts(&[("normal", "Normal"), ("lockin", "Lock-in")]), &md, |s, v, _| { s.set_mode_tab = v.into(); s.picking = ""; })))
+    col().w_full().gap(17.0).child(row().w_full().justify_center().child(seg(t, "prof", &opts(&[("normal", "Normal"), ("lockin", "Lock-in")]), &md, |s, v, _| { s.set_mode_tab = v.into(); s.picking = ""; })))
         .child(row().w_full().justify_center().child(seg(t, "lt", &opts(&LOOK_TABS), tab, |s, v, _| { s.look_tab = LOOK_TABS.iter().find(|x| x.0 == v).map_or("theme", |x| x.0); s.picking = ""; }))).child(page.key(format!("lp-{tab}")).w_full())
 }
 const LOOK_TABS: [(&str, &str); 5] = [("theme", "Theme"), ("wall", "Wallpaper"), ("panels", "Panels"), ("motion", "Motion"), ("size", "Size")];
@@ -279,7 +264,7 @@ impl S {
 /// What decides when the bars jump. Classic is the visualiser as it always was; an engine takes its place.
 fn engine(o: &Value, t: &T) -> El {
     let cur = beats::ENGINES.iter().find(|e| e.0 == st(o, "engine")).unwrap_or(&beats::ENGINES[0]);
-    let mut c = sec(t, "Beat engine").child(row().w_full().flex_wrap().gap(8.0).children(beats::ENGINES.iter().map(|e| { let id = e.0; chip(t, &format!("ve-{id}"), e.1, id == cur.0, move |s, _| s.viz_set("engine", json!(id))) }))).child(tx(cur.2, t.f(12.5, 500.0), t.muted));
+    let mut c = sec(t, "Beat engine").child(row().w_full().flex_wrap().gap(8.0).children(beats::ENGINES.iter().map(|e| { let id = e.0; chip(t, &format!("ve-{id}"), e.1, id == cur.0, move |s, _| s.viz_set("engine", json!(id))) })));
     if cur.0 != "off" {
         for (k, n, lo, hi, step, u) in viz::ENGINE { if k == "sens" && cur.0 == "pulse" { continue; } let v = o[k].as_f64().unwrap_or(lo); c = c.child(field_slider(t, &format!("vb-{k}"), n, format!("{v:.0}{u}"), v, lo, hi, step, move |s, v, _, _| s.viz_set(k, json!(v)))); }
     }
@@ -291,7 +276,7 @@ fn player(s: &S, t: &T) -> El {
     let id = st(&o, "style").to_string();
     let sty = viz::style(&id);
     let show = |v: f64, u: &str| if u == "×" { format!("{v:.1}×") } else if v.fract() != 0.0 { format!("{v:.2}{u}") } else { format!("{v:.0}{u}") };
-    let mut c = col().w_full().gap(17.0).child(toggle_row(t, "viz-on", "Visualiser", "Bars, waves and rings that follow the song", on, move |s, _| s.viz_set("on", json!(!on))));
+    let mut c = col().w_full().gap(17.0).child(toggle_row(t, "viz-on", "Visualiser", on, move |s, _| s.viz_set("on", json!(!on))));
     if on {
         c = c.child(sec(t, "Preset").child(row().w_full().flex_wrap().gap(8.0).children(viz::STYLES.iter().map(|x| chip(t, &format!("vs-{}", x.id), x.name, x.id == id, move |s, _| s.viz_set("style", json!(x.id))))))).child(engine(&o, t)).child(sec(t, "Effect").child(row().w_full().flex_wrap().gap(8.0).children(viz::EFFECTS.iter().filter(|x| !matches!(x.0, "peaks" | "trails") || sty.peaks).map(|(k, n)| { let k = *k; chip(t, &format!("vx-{k}"), n, st(&o, "fx") == k, move |s, _| s.viz_set("fx", json!(k))) }))))
             .child(lab(t, "Where it draws", seg(t, "vlay", &opts(&[("back", "Behind panels"), ("front", "In front")]), st(&o, "layer"), |s, v, _| s.viz_set("layer", json!(v)))))
@@ -310,8 +295,8 @@ fn player(s: &S, t: &T) -> El {
             let v = o["ps"][&id][k].as_f64().unwrap_or(sty.def.iter().find(|d| d.0 == k).map_or(lo, |d| d.1));
             own = own.child(field_slider(t, &format!("vp-{k}"), n, show(v, u), v, lo, hi, step, move |s, v, _, _| s.viz_ps(k, json!(v))));
         }
-        if id == "wave" { let f = o["ps"][&id]["mirror"].as_f64().unwrap_or(0.0) > 0.5; own = own.child(toggle_row(t, "vm", "Mirror", "", f, move |s, _| s.viz_ps("mirror", json!(!f as u8)))); }
-        if id == "trap" { let f = o["ps"][&id]["accent"].as_f64().unwrap_or(0.0) > 0.5; own = own.child(toggle_row(t, "va", "Use theme colours", "", f, move |s, _| s.viz_ps("accent", json!(!f as u8)))); }
+        if id == "wave" { let f = o["ps"][&id]["mirror"].as_f64().unwrap_or(0.0) > 0.5; own = own.child(toggle_row(t, "vm", "Mirror", f, move |s, _| s.viz_ps("mirror", json!(!f as u8)))); }
+        if id == "trap" { let f = o["ps"][&id]["accent"].as_f64().unwrap_or(0.0) > 0.5; own = own.child(toggle_row(t, "va", "Use theme colours", f, move |s, _| s.viz_ps("accent", json!(!f as u8)))); }
         if sty.ring {
             let img = st(&o["ps"][&id], "img").to_string();
             let i2 = id.clone();
@@ -325,7 +310,7 @@ fn player(s: &S, t: &T) -> El {
                     if d.phase == rune::Phase::Down { s.crop0 = [get("ix"), get("iy")]; return; }
                     let room = 60.0 * (o["ps"][&a]["iz"].as_f64().unwrap_or(100.0) / 100.0 - 1.0);
                     if room > 0.5 { let c = s.crop0; s.viz_ps("ix", json!((c[0] + d.dx as f64 / room * 100.0).clamp(-100.0, 100.0))); s.viz_ps("iy", json!((c[1] + d.dy as f64 / room * 100.0).clamp(-100.0, 100.0))); }
-                })).child(col().grow(1.0).min_w(0.0).gap(8.0).child(field_slider(t, &format!("crop-z-{b}"), "Picture zoom", format!("{z:.0}%"), z, 100.0, 400.0, 1.0, |s, v, _, _| s.viz_ps("iz", json!(v)))).child(tx("Zoom in, then drag the picture to place it.", t.f(12.0, 500.0), t.muted))));
+                })).child(col().grow(1.0).min_w(0.0).gap(8.0).child(field_slider(t, &format!("crop-z-{b}"), "Picture zoom", format!("{z:.0}%"), z, 100.0, 400.0, 1.0, |s, v, _, _| s.viz_ps("iz", json!(v))))));
             }
             own = own.child(r.child(btn(t, "ring-place", "target", "Place on screen", false, |s, _| s.place_ring())));
         }
@@ -338,7 +323,7 @@ fn player(s: &S, t: &T) -> El {
     c.child(rule(t)).child(sec(t, "Shortcuts").child(shortcuts(t)))
 }
 fn shortcuts(t: &T) -> El {
-    let k = [("Space  K", "Play or pause"), ("←  →", "Back or forward 10 seconds"), ("⇧←  ⇧→", "Previous or next song"), ("↑  ↓", "Volume"), ("⇧↑  ⇧↓", "Change page"), ("⌘1 – ⌘7", "Go to a page"), ("F", "Focus view: just the wallpaper"), ("⇧F", "Fill the screen"), ("⌘+  ⌘−  ⌘0", "Interface size")];
+    let k = [("Space  K", "Play or pause"), ("←  →", "Back or forward 10 seconds"), ("⇧←  ⇧→", "Previous or next song"), ("↑  ↓", "Volume"), ("⇧↑  ⇧↓", "Change page"), ("⌘1 – ⌘7", "Go to a page"), ("C", "Corner view"), ("F", "Just the wallpaper"), ("⇧F", "Fill the screen"), ("⌘+  ⌘−  ⌘0", "Interface size")];
     col().w_full().gap(7.0).children(k.map(|(a, b)| row().w_full().gap(14.0).center_y().child(row().w(118.0).child(row().h(26.0).px(10.0).radius(8.0).center().fill(t.item_hi).border(1.0, t.line).child(tx(a, t.f(12.0, 650.0), t.text)))).child(tx(b, t.f(13.0, 500.0), t.muted))))
 }
 /// Sound file, volume, and a play button: the alert and the bell share it.
@@ -363,22 +348,22 @@ fn block(s: &S, t: &T) -> El {
     let (dim, v, lp, has) = (b["dim"].as_f64().unwrap_or(0.55), b["vol"].as_f64().unwrap_or(0.8), b["loop"] == json!(true), !st(&b, "img").is_empty());
     let snd = !st(&b, "sound").is_empty();
     let pre = el().w_full().h(190.0).radius(18.0).clip_rounded(18.0).child(crate::shell::block_face(s.pic(st(&b, "img"), 1600.0), st(&b, "title"), &crate::shell::block_text(st(&b, "text"), "YouTube"), dim as f32, 0.3, false, [560.0, 190.0]).pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)));
-    let mut c = col().w_full().gap(13.0).child(tx("In Lock-in mode, an app you marked unproductive brings up this screen until you go back to work.", t.f(13.0, 450.0), t.muted).wrap()).child(pre)
+    let mut c = col().w_full().gap(13.0).child(pre)
         .child(tx("Headline", t.f(12.0, 600.0), t.muted)).child(input(t, "bl-t", field(s, "bt"), "LOCK IN.", |s| s.fields.get_mut("bt"))).child(tx("Message ({app} becomes the app's name)", t.f(12.0, 600.0), t.muted)).child(input(t, "bl-x", field(s, "bx"), "You marked {app} unproductive.", |s| s.fields.get_mut("bx")))
         .child(row().gap(8.0).child(btn(t, "bl-img", "image", if has { "Change picture" } else { "Add picture" }, false, |s, tx| s.pick_file(tx, "Choose a picture", "Pictures", files::IMAGE_EXTS, |s, src, _| { let rel = "assets/block/bg.png"; let Some(dst) = s.store.resolve(rel) else { return }; job(move || { let _ = dst.parent().map(std::fs::create_dir_all); files::wallpaper_image(&src, &dst) }, move |s, r, tx| match r { Ok(()) => { s.restamp(rel); s.set_in("block", "img", json!(rel)); } Err(e) => s.oops(e, tx) }); }))).children(has.then(|| btn(t, "bl-imx", "x", "Remove", false, |s, _| s.set_in("block", "img", json!(""))))));
     if has { c = c.child(field_slider(t, "bl-d", "Darken", format!("{:.0}%", dim * 100.0), dim, 0.0, 0.9, 0.01, |s, v, _, _| s.set_in("block", "dim", json!(v)))); }
     c = c.child(row().w_full().gap(10.0).center_y().child(icon("volume", 16.0, t.ink)).child(line(if snd { st(&b, "soundName") } else { "Uses the alert sound" }, t.f(13.0, 550.0), t.text).grow(1.0)).child(btn(t, "bl-s", "", "Choose sound", false, |s, tx| s.keep_file(tx, "Choose a sound or song", &super::tools::AUDIO_EXTS, "block/sound", |s, rel, n| { s.set_in("block", "sound", json!(rel)); s.set_in("block", "soundName", json!(n)); }))).children(snd.then(|| ghost_btn(t, "bl-sx", "x", "Use the alert sound", 32.0, t.muted, |s, _| s.set_in("block", "sound", json!(""))))));
-    if snd { c = c.child(field_slider(t, "bl-v", "Volume", format!("{:.0}%", v * 100.0), v, 0.0, 1.0, 0.01, |s, v, _, _| s.set_in("block", "vol", json!(v)))).child(toggle_row(t, "bl-l", "Repeat", "Until you're back", lp, move |s, _| s.set_in("block", "loop", json!(!lp)))); }
+    if snd { c = c.child(field_slider(t, "bl-v", "Volume", format!("{:.0}%", v * 100.0), v, 0.0, 1.0, 0.01, |s, v, _, _| s.set_in("block", "vol", json!(v)))).child(toggle_row(t, "bl-l", "Repeat", lp, move |s, _| s.set_in("block", "loop", json!(!lp)))); }
     c.child(row().w_full().justify_end().child(btn(t, "bl-p", "eye", "Preview on screen", true, |s, _| { s.sync_fields(); s.show_block("YouTube"); })))
 }
 fn tracker(s: &S, t: &T) -> El {
     let on = s.pref_on("tracking", true);
     let n = s.set("trackingIntervalSeconds").as_i64().unwrap_or(20);
     let li = s.login_item;
-    let mut c = col().w_full().gap(16.0).child(toggle_row(t, "tr-on", "Track apps", "Remembers which app is in front, on this Mac only", on, move |s, _| s.set_pref("tracking", json!(!on))))
-        .child(lab(t, "Look every", stepper(t, "tr-n", format!("{n} s"), move |s, by| { s.store.data["settings"]["trackingIntervalSeconds"] = json!((n + by * 5).clamp(5, 300)); s.save(); }))).child(tx("In Lock-in mode it looks twice a second.", t.f(12.0, 450.0), t.muted))
-        .child(toggle_row(t, "tr-l", "Open at login", "When you sign in to this Mac", li, move |s, tx| match rune::login_item::set_enabled_with(!li, &crate::shell::login()) { Ok(x) => { s.login_item = x.is_enabled(); s.store.data["settings"]["launchAtLogin"] = json!(s.login_item); s.save(); if !li && !s.login_item { s.toast("Allow Lockin in System Settings › Login Items", tx); let _ = rune::login_item::open_settings(); } } Err(e) => s.oops(format!("{e}"), tx) }));
-    if !s.trusted { c = c.child(row().w_full().padding(12.0).gap(11.0).radius(14.0).center_y().fill(Color::srgb(crate::theme::WARN).alpha(0.12)).child(tx("macOS needs your OK before Lockin can read window titles. Locks depend on them.", t.f(12.5, 500.0), t.text).wrap().grow(1.0).flex_basis(0.0)).child(btn(t, "tr-a", "", "Allow", true, |_, _| { lockin_core::accessibility_trusted(true); }))); }
+    let mut c = col().w_full().gap(16.0).child(toggle_row(t, "tr-on", "Track apps", on, move |s, _| s.set_pref("tracking", json!(!on))))
+        .child(lab(t, "Look every", stepper(t, "tr-n", format!("{n} s"), move |s, by| { s.store.data["settings"]["trackingIntervalSeconds"] = json!((n + by * 5).clamp(5, 300)); s.save(); })))
+        .child(toggle_row(t, "tr-l", "Open at login", li, move |s, tx| match rune::login_item::set_enabled_with(!li, &crate::shell::login()) { Ok(x) => { s.login_item = x.is_enabled(); s.store.data["settings"]["launchAtLogin"] = json!(s.login_item); s.save(); if !li && !s.login_item { s.toast("Allow Lockin in System Settings › Login Items", tx); let _ = rune::login_item::open_settings(); } } Err(e) => s.oops(format!("{e}"), tx) }));
+    if !s.trusted { c = c.child(row().w_full().padding(12.0).gap(11.0).radius(14.0).center_y().fill(Color::srgb(crate::theme::WARN).alpha(0.12)).child(tx("Needs access to read window titles", t.f(12.5, 500.0), t.text).wrap().grow(1.0).flex_basis(0.0)).child(btn(t, "tr-a", "", "Allow", true, |s, _| crate::shell::ask_access(s)))); }
     c
 }
 fn data(s: &S, t: &T) -> El {
@@ -387,10 +372,10 @@ fn data(s: &S, t: &T) -> El {
     let (on, keep, inc) = (b["enabled"] == json!(true), b["keep"].as_i64().unwrap_or(7), b["includeAssets"] == json!(true));
     let path = |p: &Path| p.to_string_lossy().replace(&*crate::state::home().to_string_lossy(), "~");
     let place = |key: &str, p: PathBuf, change: El| { let q = p.clone(); row().w_full().padding(12.0).gap(10.0).radius(16.0).center_y().fill(t.item).border(1.0, t.line).child(icon("folder", 17.0, t.ink)).child(line(path(&p), t.m(12.0), t.text).grow(1.0)).child(ghost_btn(t, &format!("{key}-o"), "eye", "Show in Finder", 32.0, t.muted, move |_, tx| { let _ = tx.open_path(q.clone()); })).child(change) };
-    let mut auto = sec(t, "Daily backup").child(toggle_row(t, "ab", "Back up every day", "Once a day, in the background", on, move |s, _| { s.store.data["settings"]["autoBackup"]["enabled"] = json!(!on); s.save(); s.daily_backup(); }));
+    let mut auto = sec(t, "Daily backup").child(toggle_row(t, "ab", "Back up every day", on, move |s, _| { s.store.data["settings"]["autoBackup"]["enabled"] = json!(!on); s.save(); s.daily_backup(); }));
     if on {
         auto = auto.child(place("bk", s.backup_dir(), btn(t, "bk-c", "", "Change", false, |_, tx| tx.open_folder(FileDialogOptions { title: "Choose the backup folder".into(), ..Default::default() }, |s: &mut S, r, _| if let Ok(Some(d)) = r { s.store.data["settings"]["autoBackup"]["folder"] = json!(d); s.save(); job(move || backup::list(&d), |s, l, _| s.backups = l); }))))
-            .child(lab(t, "Keep", stepper(t, "bk-k", format!("{keep}"), move |s, by| { s.store.data["settings"]["autoBackup"]["keep"] = json!((keep + by).clamp(1, 60)); s.save(); }))).child(toggle_row(t, "bk-a", "Include songs, videos and pictures", "Much bigger files", inc, move |s, _| { s.store.data["settings"]["autoBackup"]["includeAssets"] = json!(!inc); s.save(); }));
+            .child(lab(t, "Keep", stepper(t, "bk-k", format!("{keep}"), move |s, by| { s.store.data["settings"]["autoBackup"]["keep"] = json!((keep + by).clamp(1, 60)); s.save(); }))).child(toggle_row(t, "bk-a", "Include songs, videos and pictures", inc, move |s, _| { s.store.data["settings"]["autoBackup"]["includeAssets"] = json!(!inc); s.save(); }));
         let e = st(b, "lastError");
         if !e.is_empty() { auto = auto.child(tx(e, t.f(12.0, 500.0), Color::srgb(BAD)).wrap()); }
         auto = auto.children(s.backups.iter().take(8).map(|x| { let p = PathBuf::from(st(x, "path")); row().w_full().h(38.0).px(12.0).gap(10.0).radius(12.0).center_y().fill(t.item).child(icon("database", 14.0, Color::srgb(OK))).child(tx(st(x, "date"), t.m(12.0), t.text).grow(1.0)).child(tx(format!("{:.1} MB", x["bytes"].as_f64().unwrap_or(0.0) / 1e6), t.m(11.0), t.muted)).child(chip(t, &format!("bkr-{}", st(x, "date")), "Restore", false, move |s, _| s.restore(p.clone()))) }))
@@ -399,15 +384,15 @@ fn data(s: &S, t: &T) -> El {
     let last = store::parse_date(s.set("lastSavedAt")).map(|d| d.with_timezone(&chrono::Local).format("%-I:%M:%S %p").to_string()).unwrap_or_default();
     col().w_full().gap(16.0).child(sec(t, "Data folder").child(place("dt", s.store.storage_dir.clone(), btn(t, "dt-c", "", "Move", false, |s, tx| s.move_data(tx)))).child(lab(t, "Autosave every", stepper(t, "as", format!("{n} s"), move |s, by| { s.store.data["settings"]["autoSaveIntervalSeconds"] = json!((n + by * 5).clamp(5, 300)); s.save(); })))
         .child(row().w_full().justify_between().center_y().child(tx(format!("Last saved {last}"), t.f(12.5, 500.0), t.muted)).child(btn(t, "sv", "check", "Save now", false, |s, tx| if s.flush_wait() { s.toast("Saved", tx) } else { s.oops("Couldn't write to the data folder.", tx) }))))
-        .child(rule(t)).child(sec(t, "Backup by hand").child(row().w_full().flex_wrap().gap(8.0).child(btn(t, "bh", "upload", "Save a backup", false, |s, _| { let a = [420.0, 320.0]; s.open_menu(a[0], a[1], "Backup", vec![item("database", "Everything, with songs and pictures", |s, tx| s.backup_now(true, tx)), item("list", "Data only", |s, tx| s.backup_now(false, tx)), Item::Note("A full one can be large".into())]) })).child(btn(t, "rs", "restore", "Restore a backup", false, |s, tx| s.pick_file(tx, "Choose a backup", "Zip", &["zip"], |s, p, _| s.restore(p)))))).child(rule(t)).child(auto)
+        .child(rule(t)).child(sec(t, "Backup by hand").child(row().w_full().flex_wrap().gap(8.0).child(btn(t, "bh", "upload", "Save a backup", false, |s, _| { let a = [420.0, 320.0]; s.open_menu(a[0], a[1], "Backup", vec![item("database", "Everything, with songs and pictures", |s, tx| s.backup_now(true, tx)), item("list", "Data only", |s, tx| s.backup_now(false, tx))]) })).child(btn(t, "rs", "restore", "Restore a backup", false, |s, tx| s.pick_file(tx, "Choose a backup", "Zip", &["zip"], |s, p, _| s.restore(p)))))).child(rule(t)).child(auto)
 }
 
 pub fn about(s: &S, t: &T) -> El {
     let _ = (NEUTRAL, documents());
-    let fact = |ic: &str, a: &str, b: String| glass(row(), t, t.panel, 18.0).grow(1.0).flex_basis(0.0).min_w(0.0).padding(16.0).gap(12.0).center_y().child(icon(ic, 18.0, t.ink)).child(col().min_w(0.0).child(tx(a, t.f(11.5, 550.0), t.muted)).child(line(b, t.f(13.5, 650.0), t.text)));
-    let hero = card(t).w_full().padding(40.0).gap(14.0).items_center().child(row().size(92.0, 92.0).radius(28.0).continuous_corners().center().gradient(t.accent.mix(Color::WHITE, 0.16), t.accent).shadow(16.0, 44.0, t.accent.alpha(0.45)).child(icon_w("target", 46.0, 1.8, t.on_accent)))
-        .child(tx("Lockin", t.d(38.0, 650.0), t.text)).child(tx("Know where your time goes. Then lock in.", t.f(15.0, 500.0), t.muted)).child(tx(format!("Version {} · built with Rune", env!("CARGO_PKG_VERSION")), t.m(12.0), t.faint));
-    let facts = still(row()).w_full().gap(12.0).child(rise(fact("database", "Your data", "Stays on this Mac".into()), 1, t)).child(rise(fact("tasks", "Tasks", m::arr(s.d(), "tasks").len().to_string()), 2, t)).child(rise(fact("clock", "Tracked", m::dur(s.hist.segs.iter().map(|x| (x.b - x.a) as f64 / 1000.0).sum())), 3, t));
+    let fact = |ic: &str, a: &str, b: String| glass(row(), t, t.panel, 18.0).grow(1.0).flex_basis(0.0).min_w(164.0).padding(16.0).gap(12.0).center_y().child(icon(ic, 18.0, t.ink)).child(col().grow(1.0).min_w(0.0).child(tx(a, t.f(11.5, 550.0), t.muted)).child(line(b, t.f(13.5, 650.0), t.text)));
+    let hero = card(t).matched("c-6a").w_full().padding(40.0).gap(14.0).items_center().child(row().size(92.0, 92.0).radius(28.0).continuous_corners().center().gradient(t.accent.mix(Color::WHITE, 0.16), t.accent).shadow(16.0, 44.0, t.accent.alpha(0.45)).child(icon_w("target", 46.0, 1.8, t.on_accent)))
+        .child(tx("Lockin", t.d(38.0, 650.0), t.text)).child(tx(format!("Version {}", env!("CARGO_PKG_VERSION")), t.m(12.0), t.faint));
+    let facts = still(row()).w_full().flex_wrap().gap(12.0).child(rise(fact("database", "Your data", "On this Mac".into()), 1, t)).child(rise(fact("tasks", "Tasks", m::arr(s.d(), "tasks").len().to_string()), 2, t)).child(rise(fact("clock", "Tracked", m::dur(s.hist.segs.iter().map(|x| (x.b - x.a) as f64 / 1000.0).sum())), 3, t));
     let words = |k: &str, ic: &'static str, h: &str, p: &str| card(t).key(k.to_string()).grow(1.0).flex_basis(0.0).min_w(260.0).padding(24.0).gap(10.0).child(row().gap(10.0).center_y().child(icon(ic, 17.0, t.ink)).child(tx(h, t.d(17.0, 600.0), t.text))).child(tx(p, t.f(13.5, 500.0).lh(21.0), t.muted).wrap().w_full());
     let me = card(t).w_full().padding(28.0).gap(10.0).child(tx("Built by Nimish Naman", t.d(24.0, 650.0), t.text)).child(tx("I'm an 18-year-old creator from India, and I built lockin' because I want focus, discipline, and deep work to feel practical, visual, and possible in real life.", t.f(14.5, 500.0).lh(23.0), t.muted).wrap().w_full());
     let two = still(row()).w_full().flex_wrap().gap(16.0)

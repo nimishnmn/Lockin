@@ -22,6 +22,10 @@ impl S {
         self.act(tx, |d| m::create_task(d, NewTask { title: e.text.clone(), parent: Some(p.clone()), ..Default::default() }));
         self.sub_draft = Some((p, TextEdit::new("")));
     }
+    pub fn ask_purge(&mut self, id: &str) {
+        let i = id.to_string();
+        self.modal = Some(Modal::confirm("Delete this task for good?", "It can't be restored after this.", "Delete", move |s, _| m::purge_task(&mut s.store.data, &i)));
+    }
     pub fn task_menu(&mut self, id: &str, x: f32, y: f32) {
         let Some(t) = m::task(self.d(), id) else { return };
         let (due, done, sub, title) = (st(t, "dueDate").to_string(), m::done(t), t["parentId"].is_string(), st(t, "title").to_string());
@@ -30,7 +34,7 @@ impl S {
         let (a, b, c, d, e, f) = (i(), i(), i(), i(), i(), i());
         let to = |id: String, k: String| move |s: &mut S, tx: &mut Tx| { let (id, k) = (id.clone(), k.clone()); s.act(tx, |d| m::set_due(d, &id, &k)); };
         let mut v = vec![item("done", if done { "Mark not done" } else { "Mark done" }, move |s, tx| s.tick_task(&a, tx)), item("pencil", "Edit", move |s, tx| s.task_sheet(Some(&b), None, tx))];
-        if !sub { v.push(item("sub", "Add subtask", move |s, tx| { s.expanded.insert(c.clone()); s.sub_draft = Some((c.clone(), TextEdit::new(""))); tx.focus_when_shown("in-sub-in", false); })); }
+        if !sub && self.page == 2 && !self.corners() { v.push(item("sub", "Add subtask", move |s, tx| { s.expanded.insert(c.clone()); s.sub_draft = Some((c.clone(), TextEdit::new(""))); tx.focus_when_shown("in-sub-in", false); })); }
         v.extend([Item::Line, item("sun", "Due today", to(d, td.clone())).off(due == td), item("cal", "Due tomorrow", to(e, tm.clone())).off(due == tm), Item::Line, item("trash", "Delete", move |s, tx| s.bin_task(&f, tx)).danger()]);
         self.open_menu(x, y, title, v);
     }
@@ -40,7 +44,6 @@ pub fn view(s: &S, t: &T, w: f32) -> El {
     let tab = s.pref_str("tab", "today").to_string();
     let list = m::tab_list(s.d(), &tab);
     let done = list.iter().filter(|x| m::done(x)).count();
-    let sub = match tab.as_str() { "deleted" => format!("{} in the trash", list.len()), _ if list.is_empty() => "All clear".into(), _ => format!("{done} of {} done", list.len()) };
     let act = if tab == "deleted" { btn(t, "empty", "trash", "Empty trash", false, |s, _| s.modal = Some(Modal::confirm("Empty the trash?", "Every task in here goes for good.", "Empty trash", |s, tx| { m::empty_trash(&mut s.store.data); s.toast("Trash emptied", tx); }))).opacity(if list.is_empty() { 0.4 } else { 1.0 }) } else { btn(t, "tasks-new", "plus", "New task", true, |s, tx| s.task_sheet(None, None, tx)) };
     let tabs = frost(row().key("tabs").h(42.0).padding(4.0).radius(21.0), t).border(1.0, t.line).center_y().children(m::TABS.map(|(id, label)| {
         let on = id == tab;
@@ -52,7 +55,7 @@ pub fn view(s: &S, t: &T, w: f32) -> El {
     let body = if list.is_empty() { rise(card(t).w_full().child(empty(t, if tab == "deleted" { "trash" } else { "todo" }, match tab.as_str() { "deleted" => "Trash is empty.", "completed" => "No completed tasks yet.", "today" => "Nothing due today. Nice.", "tomorrow" => "Nothing for tomorrow yet.", "week" => "Nothing else this week.", "month" => "Nothing else this month.", _ => "No tasks yet. Add your first one." })), 2, t) }
         else { still(col()).w_full().gap(8.0).children(list.iter().enumerate().map(|(i, x)| task_row(s, t, x, &tab, i))) };
     scroller("tasks-scroll").h_full().child(still(col()).w_full().max_w(980.0).self_center().px(28.0).pt(28.0).pb(140.0).gap(18.0)
-        .child(rise(row().w_full().justify_between().center_y().child(heading(t, "Tasks", &sub)).child(act), 0, t))
+        .child(rise(row().w_full().justify_between().center_y().child(heading(t, "Tasks", "")).child(act), 0, t))
         .child(rise(row().key("tabs-row").w_full().child(if w < 900.0 { row().w_full().scroll_x().child(tabs) } else { tabs }), 1, t))
         .child(body.key(format!("list-{tab}"))))
 }
@@ -81,7 +84,7 @@ fn task_row(s: &S, t: &T, x: &Value, tab: &str, i: usize) -> El {
     let head = row().w_full().px(14.0).py(12.0).gap(12.0).center_y().child(if gone { icon("trash", 18.0, t.faint) } else { check(t, &format!("ck-{id}"), dn, 24.0, col_p, c(|s, i, tx| s.tick_task(i, tx))) }).child(mid);
     let head = if gone {
         head.child(btn(t, &format!("rs-{id}"), "restore", "Restore", false, c(|s, i, tx| { m::restore_task(&mut s.store.data, i); s.save(); s.toast("Task restored", tx); })))
-            .child(ghost_btn(t, &format!("pg-{id}"), "x", "Delete for good", 32.0, Color::srgb(BAD), c(|s, i, _| { let i = i.to_string(); s.modal = Some(Modal::confirm("Delete this task for good?", "It can't be restored after this.", "Delete", move |s, _| m::purge_task(&mut s.store.data, &i))) })))
+            .child(ghost_btn(t, &format!("pg-{id}"), "x", "Delete for good", 32.0, Color::srgb(BAD), c(|s, i, _| { s.ask_purge(i) })))
     } else {
         head.child(tx(m::due_text(due), t.f(12.5, 600.0), if dn { t.faint } else if late { Color::srgb(BAD) } else if due == td { t.ink } else { t.muted }))
             .child(ghost_btn(t, &format!("ed-{id}"), "pencil", "Edit", 30.0, t.faint, c(|s, i, tx| s.task_sheet(Some(i), None, tx))))

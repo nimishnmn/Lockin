@@ -9,19 +9,19 @@ use serde_json::json;
 pub const COLORS: [&str; 6] = ["#60a5fa", "#f472b6", "#4ade80", "#fbbf24", "#a78bfa", "#f87171"];
 
 impl S {
-    fn cal_step(&mut self, k: i32) {
+    pub fn cal_step(&mut self, k: i32) {
         let week = self.pref_str("calMode", "month") == "week";
         let c = &mut self.cal;
         c.dir = k; c.flip += 1;
         c.sel = if week { m::add(c.sel, 7 * k as i64) } else { let f = m::shift_month(m::month_first(c.y, c.m), k); let last = m::month_len(f.year(), f.month()); m::add(f, c.sel.day().min(last) as i64 - 1) };
         (c.y, c.m) = (c.sel.year(), c.sel.month());
     }
-    fn cal_pick(&mut self, d: NaiveDate) {
+    pub fn cal_pick(&mut self, d: NaiveDate) {
         let c = &mut self.cal;
         if (d.year(), d.month()) != (c.y, c.m) { c.dir = if d > c.sel { 1 } else { -1 }; if self.prefs["calMode"] != json!("week") { c.flip += 1; } }
         c.sel = d; (c.y, c.m) = (d.year(), d.month());
     }
-    fn day_menu(&mut self, d: NaiveDate, x: f32, y: f32, short: bool) {
+    pub fn day_menu(&mut self, d: NaiveDate, x: f32, y: f32, short: bool) {
         let k = m::ymd(d);
         let ts: Vec<_> = m::day_tasks(self.d(), &k).into_iter().cloned().collect();
         let open = ts.iter().filter(|t| !m::done(t)).count();
@@ -48,14 +48,14 @@ pub fn view(s: &S, t: &T, w: f32, h: f32) -> El {
     let rows = if week { 1 } else { let off = (m::month_first(c.y, c.m) - first).num_days(); (off as u32 + m::month_len(c.y, c.m)).div_ceil(7) as i64 };
     let label = if week { format!("{} – {}", first.format("%-d %b"), m::add(first, 6).format("%-d %b %Y")) } else { m::month_first(c.y, c.m).format("%B %Y").to_string() };
     let side = w > 1000.0;
-    let ctl = row().gap(9.0).center_y().child(frost(icon_btn(t, "ana", "chart", "Analytics", 38.0, |s, _| s.open_analytics()), t).border(1.0, t.line)).child(frost(seg(t, "calmode", &opts(&[("month", "Month"), ("week", "Week")]), if week { "week" } else { "month" }, |s, v, _| { s.cal.flip += 1; s.cal.dir = 0; s.set_pref("calMode", json!(v)); }), t))
+    let ctl = row().gap(if w < 480.0 { 5.0 } else { 9.0 }).center_y().child(frost(icon_btn(t, "ana", "chart", "Analytics", 38.0, |s, _| s.open_analytics()), t).border(1.0, t.line)).child(frost(seg(t, "calmode", &opts(&[("month", "Month"), ("week", "Week")]), if week { "week" } else { "month" }, |s, v, _| { s.cal.flip += 1; s.cal.dir = 0; s.set_pref("calMode", json!(v)); }), t))
         .child(frost(row().h(38.0).px(4.0).radius(19.0).center_y(), t).border(1.0, t.line).child(ghost_btn(t, "cal-prev", "left", "Previous", 30.0, t.text, |s, _| s.cal_step(-1)))
-            .child(press(row().key("cal-now").min_w(136.0).h_full().center().child(tx(label.clone(), t.f(13.0, 650.0), t.text).key(label).transition(Transition::offset(0.0, 8.0 * c.dir as f32).combined(Transition::opacity()))), "Back to today", |s, _| { let d = m::today(); s.cal_pick(d); })).child(ghost_btn(t, "cal-next", "right", "Next", 30.0, t.text, |s, _| s.cal_step(1))));
+            .child(press(row().key("cal-now").min_w(if w < 480.0 { 104.0 } else { 136.0 }).h_full().center().child(tx(label.clone(), t.f(13.0, 650.0), t.text).key(label).transition(Transition::offset(0.0, 8.0 * c.dir as f32).combined(Transition::opacity()))), "Back to today", |s, _| { let d = m::today(); s.cal_pick(d); })).child(ghost_btn(t, "cal-next", "right", "Next", 30.0, t.text, |s, _| s.cal_step(1))));
     let cell_h = if week { (h - 330.0).max(300.0) } else { ((h - 330.0) / rows as f32).clamp(74.0, 150.0) };
     let grid = col().key(format!("grid-{}", c.flip)).w_full().gap(7.0).children((0..rows).map(|r| still(row()).w_full().gap(7.0).children((0..7).map(|i| day(s, t, m::add(first, r * 7 + i), week, cell_h)))))
         .transition(Transition::asymmetric(Transition::offset(60.0 * c.dir as f32, 0.0).combined(Transition::opacity()), Transition::offset(-60.0 * c.dir as f32, 0.0).combined(Transition::opacity()))).transition_motion(Spring::new(0.42, 0.1), Curve::tween(0.15, Easing::EASE_OUT));
-    let main = (if side { still(col()).grow(1.0).flex_basis(0.0) } else { still(col()).w_full() }).min_w(0.0).gap(18.0).child(still(row()).w_full().flex_wrap().gap(12.0).justify_between().center_y().child(heading(t, "Calendar", "Schedule and timeline")).child(ctl))
-        .child(rise(card(t).w_full().padding(16.0).gap(8.0).child(row().w_full().gap(7.0).children((0..7).map(|i| row().grow(1.0).flex_basis(0.0).justify_center().child(tx(m::add(first, i).format("%a").to_string(), t.f(11.5, 600.0), t.muted))))).child(el().w_full().h(rows as f32 * (cell_h + 7.0) - 7.0).child(grid.pin(Some(0.0), Some(0.0), Some(0.0), None))), 1, t));
+    let main = (if side { still(col()).grow(1.0).flex_basis(0.0) } else { still(col()).w_full() }).min_w(0.0).gap(18.0).child(still(row()).w_full().flex_wrap().gap(12.0).justify_between().center_y().child(heading(t, "Calendar", "")).child(ctl))
+        .child(rise(card(t).matched("c-3a").w_full().padding(16.0).gap(8.0).child(row().w_full().gap(7.0).children((0..7).map(|i| row().grow(1.0).flex_basis(0.0).justify_center().child(tx(m::add(first, i).format("%a").to_string(), t.f(11.5, 600.0), t.muted))))).child(el().w_full().h(rows as f32 * (cell_h + 7.0) - 7.0).child(grid.pin(Some(0.0), Some(0.0), Some(0.0), None))), 1, t));
     let aside = rise(day_list(s, t), 2, t);
     let body = if side { still(row()).w_full().gap(18.0).items_start().child(main).child(aside.w(312.0).mt(68.0)) } else { still(col()).w_full().gap(18.0).child(main).child(aside.w_full()) };
     scroller("cal-scroll").h_full().child(still(col()).w_full().max_w(1360.0).self_center().px(28.0).pt(28.0).pb(140.0).child(body))
@@ -95,7 +95,7 @@ fn day_list(s: &S, t: &T) -> El {
             .on_double_press(move |s: &mut S, tx: &mut Tx| s.task_sheet(Some(&b), None, tx)).on_secondary_press_local(move |s: &mut S, e: PointerEvent, _: &mut Tx| s.task_menu(&c2, e.window_x, e.window_y)));
     }
     if ts.is_empty() && ev.is_empty() { l = l.child(col().w_full().py(26.0).gap(12.0).items_center().child(icon_w("cal", 34.0, 1.3, t.faint)).child(tx("Nothing planned", t.f(13.0, 550.0), t.muted)).child(row().gap(8.0).child(chip(t, "dl-task", "Add task", false, move |s, tx| s.task_sheet(None, Some(d), tx))).child(chip(t, "dl-event", "Add event", false, move |s, _| s.event_sheet(d))))); }
-    card(t).padding(18.0).gap(14.0).child(row().w_full().justify_between().center_y().child(col().min_w(0.0).child(tx(d.format("%A").to_string(), t.d(19.0, 600.0), t.text)).child(tx(d.format("%-d %B %Y").to_string(), t.f(12.0, 500.0), t.muted)))
+    card(t).matched("c-3b").padding(18.0).gap(14.0).child(row().w_full().justify_between().center_y().child(col().min_w(0.0).child(tx(d.format("%A").to_string(), t.d(19.0, 600.0), t.text)).child(tx(d.format("%-d %B %Y").to_string(), t.f(12.0, 500.0), t.muted)))
         .child(icon_btn(t, "dl-add", "plus", "Add task or event", 34.0, move |s, _| { let a = s.anchor("dl-add"); s.day_menu(d, a[0] - 180.0, a[1] + a[3] + 6.0, true); }).on_drawn_layout(|s: &mut S, r| { s.anchors.insert("dl-add".into(), r); }))).child(l)
 }
 
@@ -112,14 +112,14 @@ pub fn analytics(s: &S, t: &T, span: &'static str, at: NaiveDate) -> El {
     let days = b.iter().filter(|v| v.iter().sum::<f64>() > 0.0).count().max(1);
     let go = move |k: i64| move |s: &mut S, _: &mut Tx| s.modal = Some(Modal::Analytics { span, at: match span { "week" => m::add(at, 7 * k), "year" => m::shift_month(at, 12 * k as i32), _ => m::shift_month(at, k as i32) } });
     let max = b.iter().map(|v| v.iter().sum::<f64>()).fold(1.0, f64::max);
-    let stat = |l: &str, v: String, c: u32| col().grow(1.0).flex_basis(0.0).padding(14.0).gap(4.0).radius(16.0).fill(t.item).border(1.0, t.line).child(tx(l, t.f(11.5, 600.0), t.muted)).child(tx(v, t.d(22.0, 650.0), Color::srgb(c).mix(t.text, 0.35)));
+    let stat = |l: &str, v: String, c: u32| col().grow(1.0).flex_basis(0.0).min_w(118.0).padding(14.0).gap(4.0).radius(16.0).fill(t.item).border(1.0, t.line).child(tx(l, t.f(11.5, 600.0), t.muted)).child(tx(v, t.d(22.0, 650.0), Color::srgb(c).mix(t.text, 0.35)));
     let bars = row().w_full().h(150.0).gap(if b.len() > 20 { 3.0 } else { 8.0 }).items_end().children(b.iter().enumerate().map(|(i, v)| { let sum: f64 = v.iter().sum(); let p = |x: f64| (x / max * 122.0) as f32;
         col().grow(1.0).flex_basis(0.0).min_w(0.0).gap(6.0).items_center().child(col().w_full().h(p(sum).max(3.0)).radius(5.0).clip_rounded(5.0).fill(t.item_hi).child(el().w_full().h(p(v[1])).fill(Color::srgb(BAD))).child(el().w_full().h(p(v[2])).fill(t.muted.alpha(0.5))).child(el().w_full().h(p(v[0])).fill(Color::srgb(OK))).transition(Transition::reveal(rune::Edge::Bottom)).enter_delay(i as f32 * 0.012))
             .child(tx(if span == "year" { edges[i].format("%b").to_string() } else if span == "week" { edges[i].format("%a").to_string() } else if i % 3 == 0 { edges[i].format("%-d").to_string() } else { " ".into() }, t.m(9.5), t.muted)) }));
     let top = u.apps.first().map_or(1.0, |a| a.sec);
     col().w_full().gap(16.0).child(row().w_full().pr(40.0).justify_between().center_y().child(tx("Analytics", t.d(22.0, 600.0), t.text)).child(seg(t, "span", &opts(&[("week", "Week"), ("month", "Month"), ("year", "Year")]), span, move |s, v, _| s.modal = Some(Modal::Analytics { span: match v { "week" => "week", "year" => "year", _ => "month" }, at }))))
         .child(row().w_full().justify_center().gap(10.0).center_y().child(ghost_btn(t, "an-p", "left", "Before", 30.0, t.text, go(-1))).child(tx(title.clone(), t.f(14.0, 650.0), t.text)).child(ghost_btn(t, "an-n", "right", "After", 30.0, t.text, go(1))))
-        .child(row().w_full().gap(10.0).child(stat("Screen time", m::dur(u.total), 0x22d3ee)).child(stat("Daily average", m::dur(u.total / if span == "year" { days as f64 * 30.4 } else { days as f64 }), 0xa78bfa)).child(stat("Productive", format!("{:.0}%", u.score()), OK)).child(stat("Tasks done", format!("{dn}/{}", ts.len()), WARN)))
+        .child(row().w_full().flex_wrap().gap(10.0).child(stat("Screen time", m::dur(u.total), 0x22d3ee)).child(stat("Daily average", m::dur(u.total / if span == "year" { days as f64 * 30.4 } else { days as f64 }), 0xa78bfa)).child(stat("Productive", format!("{:.0}%", u.score()), OK)).child(stat("Tasks done", format!("{dn}/{}", ts.len()), WARN)))
         .child(bars.key(format!("bars-{title}"))).child(tx("Top apps", t.f(12.5, 650.0), t.muted))
         .child(if u.apps.is_empty() { empty(t, "chart", "Nothing tracked here") } else { col().w_full().gap(7.0).children(u.apps.iter().take(6).map(|a| row().w_full().gap(12.0).center_y().child(line(a.name.clone(), t.f(12.5, 600.0), t.text).w(150.0)).child(el().grow(1.0).h(7.0).radius(3.5).fill(t.item).child(el().h(7.0).radius(3.5).w_frac((a.sec / top) as f32).fill(super::pulse::cat_color(a.cat)))).child(tx(m::dur(a.sec), t.m(11.0), t.muted).w(60.0).align(rune::Align::End)))) })
 }

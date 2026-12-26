@@ -32,6 +32,7 @@ fn main() {
     let headless = std::env::args().skip(1).any(|a| a.starts_with("--"));
     if !headless {
         shell::set_overlay(app.overlay(shell::overlay(), shell::Block::default()));
+        shell::set_guide(app.overlay(shell::guide(), shell::Guide::default()));
         let h = app.handle();
         state::HANDLE.set(h.clone()).ok();
         h.clone().update(move |s, tx| { shell::start_tray(s, h.clone()); s.window_glass(tx); s.wall_state(); s.daily_backup(); rune_notify::prepare(); });
@@ -45,11 +46,12 @@ fn viz_demo(s: &mut S, c: &str) { s.demo_viz = true; s.focus_view = true; s.pref
 type Scene = (&'static str, fn(&mut S));
 /// Named states for headless pictures and tests.
 const SCENES: &[Scene] = &[
-    ("tools", |s| s.page = 1), ("tasks", |s| s.page = 2), ("calendar", |s| s.page = 3), ("locks", |s| s.page = 4), ("settings", |s| s.page = 5), ("about", |s| s.page = 6),
+    ("pulse", |s| s.page = 0), ("tools", |s| s.page = 1), ("tasks", |s| s.page = 2), ("calendar", |s| s.page = 3), ("locks", |s| s.page = 4), ("settings", |s| s.page = 5), ("about", |s| s.page = 6),
     ("set0", |s| { s.page = 5; s.open_settings(0) }), ("set0-panels", |s| { s.page = 5; s.look_tab = "panels"; s.open_settings(0) }), ("set0-motion", |s| { s.page = 5; s.look_tab = "motion"; s.open_settings(0) }), ("set1", |s| { s.page = 5; s.open_settings(1) }), ("set1-beat", |s| { s.prefs["viz"] = serde_json::json!({"style": "pills", "engine": "hits"}); s.page = 5; s.open_settings(1) }), ("set2", |s| { s.page = 5; s.open_settings(2) }), ("set3", |s| { s.page = 5; s.open_settings(3) }),
     ("set4", |s| { s.page = 5; s.open_settings(4) }), ("set5", |s| { s.page = 5; s.open_settings(5) }), ("set6", |s| { s.page = 5; s.open_settings(6) }),
     ("task-sheet", |s| { s.page = 2; s.sheet_task(None, None) }), ("event-sheet", |s| { s.page = 3; s.event_sheet(model::today()) }), ("yt", |s| { s.page = 1; s.modal = Some(ui::sheets::Modal::YouTube) }),
     ("analytics", |s| { s.page = 3; s.modal = Some(ui::sheets::Modal::Analytics { span: "month", at: model::today() }) }), ("apps", |s| { s.prefs = serde_json::json!({"appView": true, "range": "week"}) }), ("week", |s| { s.page = 3; s.prefs = serde_json::json!({"calMode": "week"}) }),
+    ("access", |s| { s.page = 5; s.demo_guide = true }), ("corner", |s| { s.set_corners(true); s.page = std::env::var("LOCKIN2_PAGE").ok().and_then(|p| p.parse().ok()).unwrap_or(0) }),
     ("block", |s| { s.focus_view = true; s.demo_block = true }),
     ("viz-ring", |s| { let img = std::env::var("LOCKIN2_PIC").unwrap_or_default(); viz_demo(s, "accent"); s.play.playing = true; s.prefs = serde_json::json!({"viz": {"style": "radial", "color": "accent", "ps": {"radial": {"img": img, "iz": 250, "ix": 60}}}}); viz::demo(&s.viz()) }),
     ("viz-ring-set", |s| { s.prefs = serde_json::json!({"viz": {"style": "radial", "ps": {"radial": {"img": std::env::var("LOCKIN2_PIC").unwrap_or_default(), "iz": 250, "ix": 60}}}}); s.page = 5; s.open_settings(1) }),

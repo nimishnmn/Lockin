@@ -18,12 +18,12 @@ pub fn view(s: &S, t: &T, w: f32) -> El {
     let left = m::tops(s.d()).filter(|x| !m::done(x) && st(x, "dueDate") <= m::ymd(m::today()).as_str()).count();
     let two = w > 980.0;
     let k = Kit::from_palette(rune_kit::PaletteSeed { bg: t.bg, fg: t.text, accent: t.accent });
-    let stats = [("clock", "Today", m::dur(day.total), "Screen time today", 0x22d3ee), ("grid", "Apps used", day.apps.len().to_string(), "Unique applications", 0xf472b6), ("tasks", "Tasks left", left.to_string(), "Due today or overdue", OK), ("zap", "Productive", m::dur(day.productive), "Time on focus apps", WARN)];
-    let cards = still(row()).w_full().gap(16.0).equal_columns(if two { 4 } else { 2 }).children(stats.into_iter().enumerate().map(|(i, (ic, name, val, sub, c))| {
+    let stats = [("clock", "Screen time", m::dur(day.total), 0x22d3ee), ("grid", "Apps used", day.apps.len().to_string(), 0xf472b6), ("tasks", "Tasks left", left.to_string(), OK), ("zap", "Productive", m::dur(day.productive), WARN)];
+    let cards = still(row()).w_full().gap(16.0).equal_columns(if two { 4 } else { 2 }).children(stats.into_iter().enumerate().map(|(i, (ic, name, val, c))| {
         let c = Color::srgb(c);
         rise(card(t).key(format!("stat-{i}")).padding(18.0).gap(9.0).hover_scale(1.012)
             .child(row().gap(11.0).center_y().child(row().size(32.0, 32.0).radius(10.0).center().fill(c.alpha(0.17)).border(1.0, c.alpha(0.24)).child(icon(ic, 16.0, c))).child(cap(t, name)))
-            .child(RollingText::new(format!("stat-val-{i}"), val).font(t.d(32.0, 600.0)).color(t.text).build(&k)).child(tx(sub, t.f(12.5, 500.0), t.muted)), i + 1, t)
+            .child(RollingText::new(format!("stat-val-{i}"), val).font(t.d(32.0, 600.0)).color(t.text).build(&k)), i + 1, t)
     }));
     let graph = rise(focus(s, t, &shown, &edges, &labels, &range), 5, t);
     let apps = rise(used(s, t, &shown, &range), 6, t);
@@ -53,12 +53,12 @@ fn hero(s: &S, t: &T, day: &m::Usage, w: f32, k: &Kit) -> El {
     let c = Color::srgb(if score >= 60.0 { OK } else if score >= 30.0 { WARN } else { BAD });
     let gauge = col().items_center().gap(14.0).child(el().size(g, g)
         .child(ring("score", g, if slim { 8.0 } else { 10.0 }, (score / 100.0) as f32, t.item_hi, c, t.accent2, &s.ring))
-        .child(col().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).center().gap(1.0).child(RollingText::new("score-n", format!("{score:.0}")).font(t.d(if slim { 27.0 } else { 36.0 }, 650.0)).color(t.text).build(k)).child(tx("SCORE", t.f(10.0, 700.0).tracking(1.6), t.muted)))).child(tx("PRODUCTIVITY", t.f(10.5, 600.0).tracking(1.6), t.muted));
-    card(t).key("hero").w_full().radius(30.0).child(el().pin(Some(0.0), Some(0.0), None, None).size(520.0, 260.0).radial_gradient([0.05, 0.1], [440.0, 230.0], [(0.0, t.glow), (1.0, t.glow.alpha(0.0))]).radius(30.0))
+        .child(col().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).center().gap(1.0).child(RollingText::new("score-n", format!("{score:.0}")).font(t.d(if slim { 27.0 } else { 36.0 }, 650.0)).color(t.text).build(k)).child(tx("SCORE", t.f(10.0, 700.0).tracking(1.6), t.muted))));
+    card(t).key("hero").matched("c-0a").w_full().radius(30.0).child(el().pin(Some(0.0), Some(0.0), None, None).size(520.0, 260.0).radial_gradient([0.05, 0.1], [440.0, 230.0], [(0.0, t.glow), (1.0, t.glow.alpha(0.0))]).radius(30.0))
         .child(row().w_full().px(if slim { 22.0 } else { 38.0 }).py(if slim { 24.0 } else { 32.0 }).gap(24.0).center_y().child(left).child(gauge))
 }
 
-fn open_rule_menu(s: &mut S, app: &str, e: PointerEvent) {
+pub fn open_rule_menu(s: &mut S, app: &str, e: PointerEvent) {
     let cur = m::rule(s.d(), app).to_string();
     let mk = |id: &'static str, label: &'static str, ic: &'static str| { let a = app.to_string(); item(ic, label, move |s, _| { m::set_rule(&mut s.store.data, &a, id); crate::state::reset_alert(); s.save(); }).on(cur == id) };
     s.open_menu(e.window_x, e.window_y, app, vec![mk("productive", "Productive", "zap"), mk("unproductive", "Unproductive", "alert"), mk("neutral", "Neutral", "circle")]);
@@ -148,7 +148,7 @@ fn used(s: &S, t: &T, u: &m::Usage, range: &str) -> El {
         row().key(format!("app-{}", a.name)).w_full().h(36.0).px(9.0).gap(10.0).center_y().radius(11.0).fill(Color::TRANSPARENT).hover_fill(t.item_hi).motion(SNAP).child(el().size(9.0, 9.0).radius(4.5).fill(if i < 8 { Color::srgb(PALETTE[i]) } else { t.faint }))
             .child(line(a.name.clone(), t.f(13.0, 600.0), t.text).grow(1.0)).children((a.cat != Cat::Neutral).then(|| icon(if a.cat == Cat::Productive { "zap" } else { "alert" }, 12.0, cat_color(a.cat)))).child(tx(m::dur(a.sec), t.m(11.5), t.muted)).on_secondary_press_local(move |s: &mut S, e: PointerEvent, _: &mut Tx| open_rule_menu(s, &app, e))
     }));
-    card(t).key("used").padding(22.0).gap(16.0).child(row().gap(10.0).center_y().child(icon("spark", 17.0, t.ink)).child(tx("Apps used", t.d(17.0, 600.0), t.text))).child(donut).child(list).child(tx("Right-click an app to mark it productive", t.f(11.0, 500.0), t.faint).self_center())
+    card(t).key("used").matched("c-0b").padding(22.0).gap(16.0).child(row().gap(10.0).center_y().child(icon("spark", 17.0, t.ink)).child(tx("Apps used", t.d(17.0, 600.0), t.text))).child(donut).child(list)
 }
 fn live(s: &S, t: &T) -> El {
     let v: Vec<_> = m::arr(s.d(), "usageSegments").iter().rev().take(8).collect();
@@ -158,7 +158,7 @@ fn live(s: &S, t: &T) -> El {
         let app = st(x, "appName");
         let when = crate::store::parse_date(&x["start"]).map(|d| d.with_timezone(&Local).format("%-I:%M %p").to_string()).unwrap_or_default();
         let cat = match m::rule(s.d(), app) { "productive" => Cat::Productive, "unproductive" => Cat::Unproductive, _ => Cat::Neutral };
-        row().key(format!("rec-{}", st(x, "id"))).w_full().h(42.0).px(12.0).gap(12.0).radius(13.0).center_y().fill(t.item).motion(SOFT).child(el().w(3.0).h(20.0).radius(1.5).fill(cat_color(cat))).child(col().grow(1.0).min_w(0.0).child(line(app, t.f(13.0, 600.0), t.text)).child(line(st(x, "windowTitle"), t.f(11.0, 450.0), t.muted)))
+        row().key(format!("rec-{}", st(x, "id"))).w_full().h(42.0).px(12.0).gap(12.0).radius(13.0).center_y().fill(t.item).motion(SOFT).child(el().w(3.0).h(20.0).radius(1.5).fill(cat_color(cat))).child(col().grow(1.0).min_w(0.0).child(line(app, t.f(13.0, 600.0), t.text)).children((!st(x, "windowTitle").trim().is_empty()).then(|| line(st(x, "windowTitle"), t.f(11.0, 450.0), t.muted))))
             .child(tx(when, t.m(11.0), t.muted)).child(tx(m::dur(x["durationSeconds"].as_f64().unwrap_or(0.0)), t.m(11.0), t.text).w(54.0).align(rune::Align::End)).transition(slide(-14.0).combined(Transition::opacity()))
     }))
 }

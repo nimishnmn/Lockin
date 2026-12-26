@@ -167,9 +167,8 @@ pub fn input(t: &T, key: &str, e: &TextEdit, ph: &str, edit: impl Fn(&mut S) -> 
         .h(42.0).px(14.0).py((42.0 - 14.0 * t.fs * 1.36) / 2.0).w_full().radius(13.0).fill(t.item).border(1.0, t.line).focus_border(t.accent.alpha(0.75)).motion(SNAP).cursor(Cursor::Text)
         .on_edit_opt(edit)
 }
-pub fn toggle_row(t: &T, key: &str, title: &str, sub: &str, on: bool, f: impl Fn(&mut S, &mut Tx) + 'static) -> El {
-    let c = col().gap(2.0).grow(1.0).min_w(0.0).child(tx(title, t.f(13.5, 600.0), t.text));
-    let c = if sub.is_empty() { c } else { c.child(tx(sub, t.f(12.0, 450.0), t.muted).wrap()) };
+pub fn toggle_row(t: &T, key: &str, title: &str, on: bool, f: impl Fn(&mut S, &mut Tx) + 'static) -> El {
+    let c = tx(title, t.f(13.5, 600.0), t.text).grow(1.0).min_w(0.0);
     row().w_full().gap(14.0).center_y().child(c).child(switch(t, key, title, on, f))
 }
 
@@ -195,4 +194,4 @@ pub fn ring(key: &str, size: f32, w: f32, v: f32, track: Color, a: Color, b: Col
 pub fn empty(t: &T, ic: &str, msg: &str) -> El {
     col().w_full().py(46.0).gap(12.0).items_center().child(icon_w(ic, 42.0, 1.2, t.faint)).child(tx(msg, t.f(13.5, 500.0), t.muted))
 }
-pub fn heading(t: &T, title: &str, sub: &str) -> El { col().gap(3.0).min_w(0.0).child(tx(title, t.d(27.0, 600.0), t.text)).child(tx(sub, t.f(13.0, 500.0), t.muted)) }
+pub fn heading(t: &T, title: &str, sub: &str) -> El { col().gap(3.0).min_w(0.0).child(tx(title, t.d(27.0, 600.0), t.text)).children((!sub.is_empty()).then(|| tx(sub, t.f(13.0, 500.0), t.muted))) }

@@ -99,6 +99,58 @@ pub fn block_face(pic: Option<Pixels>, title: &str, text: &str, dim: f32, k: f32
     f.child(col().pin(Some(0.0), Some(0.0), Some(0.0), Some(if live { 120.0 * k } else { 0.0 })).center().gap(18.0 * k).child(words).child(tx(text, TextStyle::new((23.0 * k).max(11.0), 550.0).lh(32.0 * k.max(0.5)), Color::WHITE.alpha(0.82))))
 }
 
+// ───────── asking for access ─────────
+/// The card that floats over System Settings while access is missing. Its icon can be dragged into the list too.
+#[derive(Default)]
+pub struct Guide { app: Option<std::path::PathBuf>, pic: Option<Pixels>, done: bool, up: bool }
+static GUIDE: OnceLock<OverlayHandle<Guide>> = OnceLock::new();
+static WATCHING: AtomicBool = AtomicBool::new(false);
+pub fn set_guide(o: OverlayHandle<Guide>) { GUIDE.set(o).ok(); }
+pub fn guide() -> OverlaySpec<Guide> {
+    OverlaySpec::new("Lockin access", (560.0, 116.0), |g: &Guide, _: &mut Cx<Guide>| guide_view(g)).options(OverlayOptions { display: DisplayTarget::UnderPointer, placement: Some(OverlayPlacement::Edge { edge: rune::ScreenEdge::Top, margin: 44.0, align: rune::Align::Center, inset: 0.0 }), level: OverlayLevel::AboveStatus, input: OverlayInput::Regions, ..Default::default() })
+}
+/// The app this copy runs from.
+fn bundle() -> Option<std::path::PathBuf> { std::env::current_exe().ok()?.ancestors().find(|p| p.extension().is_some_and(|e| e == "app")).map(Into::into) }
+/// Opens the Accessibility list in System Settings and the app in Finder, side by side, ready to drag across.
+pub fn ask_access(s: &S) {
+    if s.headless { return; }
+    let app = bundle();
+    if let Some(o) = GUIDE.get() { let (app, pic) = (app.clone(), s.app_icon()); o.update(move |g, _| *g = Guide { app, pic, done: false, up: true }); o.show(); }
+    std::thread::spawn(move || {
+        let open = |a: &[&std::ffi::OsStr]| { let _ = std::process::Command::new("/usr/bin/open").args(a).status(); };
+        open(&["x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility".as_ref()]);
+        std::thread::sleep(std::time::Duration::from_millis(900));
+        if let Some(p) = &app { open(&["-R".as_ref(), p.as_os_str()]); }
+        // notice the moment it is switched on, for up to ten minutes
+        if WATCHING.swap(true, Relaxed) { return; }
+        for _ in 0..600 {
+            std::thread::sleep(std::time::Duration::from_secs(1));
+            if !lockin_core::accessibility_trusted(false) { continue; }
+            if let Some(h) = HANDLE.get() { h.update(|s, _| s.trusted = true); }
+            if let Some(o) = GUIDE.get() { o.update(|g, _| g.done = true); std::thread::sleep(std::time::Duration::from_millis(2200)); shut_guide(); }
+            break;
+        }
+        WATCHING.store(false, Relaxed);
+    });
+}
+fn shut_guide() { if let Some(o) = GUIDE.get() { o.update(|g, _| g.up = false); o.hide(); } }
+/// The same card inside the main window, for headless pictures.
+pub fn demo_guide(s: &S) -> El { row().pin(Some(0.0), Some(44.0), Some(0.0), None).justify_center().child(guide_view(&Guide { app: None, pic: s.app_icon(), done: false, up: true }).size(560.0, 116.0)) }
+fn guide_view(g: &Guide) -> El {
+    let root = el().w_full().h_full().padding(8.0);
+    if !g.up { return root; }
+    let (f, w) = (|z: f32, b: f32| TextStyle::new(z, b).lh(z * 1.36), Color::WHITE);
+    let face = match &g.pic { Some(p) => el().size(68.0, 68.0).pixels_fit(p, SurfaceFit::Fit), None => el().size(68.0, 68.0).radius(16.0).fill(w.alpha(0.12)) };
+    let app = g.app.clone();
+    let face = face.key("app").hit().cursor(rune::Cursor::Grab).hover_scale(1.06).motion(SNAP).drag_out(move |_: &Guide| app.as_ref().map(|p| rune::DragItem::new().file(p)));
+    let words = if g.done { col().grow(1.0).gap(3.0).child(tx("Lockin has access", f(16.0, 680.0), w)) }
+        else { col().grow(1.0).min_w(0.0).gap(4.0).child(tx("Drag Lockin into the list, then switch it on", f(15.5, 680.0), w).wrap()).child(tx("Already there? Remove it with − first.", f(12.5, 500.0), w.alpha(0.62)).wrap()) };
+    let end = if g.done { row().size(30.0, 30.0).radius(15.0).center().fill(Color::srgb(crate::theme::OK)).child(icon_w("check", 17.0, 3.0, Color::srgb(0x08130c))) }
+        else { row().key("shut").role("button").label("Close").size(28.0, 28.0).radius(14.0).center().hit().cursor(rune::Cursor::Pointer).fill(w.alpha(0.08)).hover_fill(w.alpha(0.18)).on_press(|_: &mut Guide| shut_guide()).child(icon("x", 14.0, w.alpha(0.8))) };
+    root.child(row().w_full().h_full().hit().px(18.0).gap(16.0).center_y().radius(28.0).continuous_corners().fill(Color::srgb(0x141519).alpha(0.96)).border(1.0, w.alpha(0.14)).child(face).child(words).child(end)
+        .transition(Transition::offset(0.0, -40.0).combined(Transition::opacity())).transition_motion(Spring::new(0.5, 0.2), Spring::new(0.25, 0.0)))
+}
+
 // ───────── keys ─────────
 /// Every shortcut. Typing in a field, or an open window or menu, keeps its keys.
 pub fn keys(s: &mut S, e: &KeyEvent, tx: &mut Tx) -> bool {
@@ -114,6 +166,7 @@ pub fn keys(s: &mut S, e: &KeyEvent, tx: &mut Tx) -> bool {
     if s.placing.is_some() { match e.key { Key::Escape => s.placed(false), Key::Enter => s.placed(true), _ => return false } return true; }
     if e.key == Key::Escape && s.menu.is_none() && s.modal.is_none() {
         if s.focus_view { s.focus_view = false; return true; }
+        if s.corners() { s.set_corners(false); return true; }
         if s.full { s.full = false; tx.set_full_screen(false); return true; }
     }
     if s.modal.is_some() || s.menu.is_some() || e.mods.ctrl || e.mods.alt || tx.focused().is_some_and(|k| k.rsplit('/').next().is_some_and(|k| k.starts_with("in-"))) { return false; }
@@ -121,6 +174,7 @@ pub fn keys(s: &mut S, e: &KeyEvent, tx: &mut Tx) -> bool {
     match &e.key {
         Key::Text(t) if t == " " || t.eq_ignore_ascii_case("k") => { let p = s.play.playing; s.set_playing(!p, tx); }
         Key::Text(t) if t.eq_ignore_ascii_case("f") => if sh || t == "F" { s.full = !s.full; tx.set_full_screen(s.full); } else { s.focus_view = !s.focus_view; },
+        Key::Text(t) if t.eq_ignore_ascii_case("c") => { let c = s.corners(); s.set_corners(!c); }
         Key::Left => if sh { s.step(-1, false, tx) } else { let p = s.play.pos - 10.0; s.seek_to(p) },
         Key::Right => if sh { s.step(1, false, tx) } else { let p = s.play.pos + 10.0; s.seek_to(p) },
         Key::Up | Key::Down => { let d = if e.key == Key::Up { 1 } else { -1 }; if sh { let n = (s.page as i64 - d).clamp(0, PAGES.len() as i64 - 1); s.go(n as usize) } else { let v = s.vol() + 0.05 * d as f64; s.set_vol(v) } }

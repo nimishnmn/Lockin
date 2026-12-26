@@ -21,7 +21,12 @@ pub fn start() {
         if std::env::var_os("LOCKIN2_SELFTEST_TOP").is_some() { ask(|_, _| float()); }
         nap(0.5);
         if std::env::var_os("LOCKIN2_SELFTEST_FILM").is_some() {
-            ask(|s, tx| { s.set_vol(0.01); s.set_playing(true, tx) });
+            // how the picture passes from the wallpaper to a song, and from one song to the next
+            let mut watch = |what: &str| { let from = std::time::Instant::now(); let mut last = String::new(); while from.elapsed().as_secs_f64() < 3.0 {
+                let now = ask(|s, _| format!("film has picture {} shown {} settled {} old film {} wall moving {:?}", s.play.video.as_ref().is_some_and(|v| v.presented_time().is_some()), s.film_shown(), s.play.film_set, s.old_film.is_some(), s.wall.as_ref().and_then(|w| w.player.as_ref()).map(|p| p.is_playing()))).unwrap_or_default();
+                if now != last { say(&format!("{what} +{:.2}s", from.elapsed().as_secs_f64()), now.clone()); last = now; } nap(0.03); } };
+            ask(|s, tx| { s.set_vol(0.01); s.set_playing(true, tx) }); watch("wallpaper to song");
+            ask(|s, tx| s.step(1, false, tx)); watch("next song"); ask(|s, tx| s.step(1, false, tx)); watch("song to song"); ask(|s, tx| s.step(1, false, tx)); watch("and again"); ask(|s, _| { s.set_pref("songVideo", false.into()); s.wall_state() }); watch("video off"); ask(|s, _| { s.set_pref("songVideo", true.into()); s.wall_state() }); watch("video back on");
             for i in 0..4 { nap(1.5); say(&format!("film {i}"), format!("{} {}", drift(), ask(move |s, _| look(s)).unwrap_or_default())); }
             ask(|s, _| s.seek_to(30.0)); for i in 0..3 { nap(1.2); say(&format!("after seek {i}"), drift()); }
             ask(|s, tx| s.step(1, false, tx)); for i in 0..3 { nap(1.5); say(&format!("next {i}"), drift()); }

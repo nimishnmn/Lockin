@@ -31,13 +31,15 @@ pub struct Toast { pub id: u64, pub text: String, pub bad: bool }
 pub struct Calendar { pub y: i32, pub m: u32, pub sel: NaiveDate, pub dir: i32, pub flip: u32 }
 /// The song that is loaded. The audio engine is the clock; the picture follows it.
 #[derive(Default)]
-pub struct Play { pub id: String, pub playing: bool, pub pos: f64, pub dur: f64, pub loaded: bool, pub dragging: bool, pub video: Option<Player>, pub video_ready: bool, ends: u32 }
+pub struct Play { pub id: String, pub playing: bool, pub pos: f64, pub dur: f64, pub loaded: bool, pub dragging: bool, pub video: Option<Player>, pub ends: u32,
+    /// Which load this is; whether its film is moving, so it may be shown; and whether it has faded fully in.
+    pub n: u32, pub film_on: bool, pub film_set: bool, film_seen_on: bool, film_first: Option<f64>, film_when: Option<Instant> }
 pub struct Wall { pub path: PathBuf, pub player: Option<Player>, pub image: Option<Pixels> }
 pub struct Yt { pub url: TextEdit, pub video: bool, pub job: Option<String>, pub note: String, pub pct: f64, pub version: String, pub bad: bool }
 
 pub struct S {
     /// Draws the visualiser without a song (test pictures only).
-    pub demo_viz: bool, pub demo_block: bool,
+    pub demo_viz: bool, pub demo_block: bool, pub demo_guide: bool,
     /// The song title's sideways travel: its live offset, then its own width and the room it has.
     pub marq: Live<[f32; 2]>, pub marq_w: [f32; 2], pub marq_t: f64, pub film_seen: f64, pub crop0: [f64; 2],
     pub store: Store, pub prefs: Value, pub hist: History,
@@ -47,7 +49,8 @@ pub struct S {
     pub search: TextEdit, pub playlist: String, pub lock_app: TextEdit, pub lock_tags: TextEdit,
     pub menu: Option<Menu>, pub modal: Option<Modal>, pub toasts: Vec<Toast>, toast_n: u64,
     pub focus_view: bool, pub full: bool, pub visible: bool,
-    pub play: Play, pub seek: Live<f32>, pub time_txt: LiveText, pub ring: Live<[f32; 2]>, pub tring: Live<[f32; 2]>, pub nudge: Live<[f32; 2]>, pub drag: Live<[f32; 2]>, pub wall: Option<Wall>, pub yt: Yt,
+    pub play: Play, /// The last song's film, held until the next one has a picture.
+    pub old_film: Option<(u32, Player)>, pub seek: Live<f32>, pub time_txt: LiveText, pub ring: Live<[f32; 2]>, pub tring: Live<[f32; 2]>, pub nudge: Live<[f32; 2]>, pub drag: Live<[f32; 2]>, pub wall: Option<Wall>, pub yt: Yt,
     pub now_app: Option<(String, String, chrono::DateTime<Utc>)>, pub last_track: Option<chrono::DateTime<Local>>, pub trusted: bool,
     pub block: Option<(String, Instant)>, snooze_until: Option<Instant>,
     pub low_power_auto: bool, pub power_need: Option<bool>,
@@ -106,12 +109,12 @@ pub fn load() -> S {
     let playlist = Some(s(a, "activePlaylistId")).filter(|p| !p.is_empty()).unwrap_or(m::OFFLINE).to_string();
     let dur = m::track(&store.data, &id).and_then(|t| t["durationSeconds"].as_f64()).unwrap_or(0.0);
     let page = prefs["page"].as_u64().unwrap_or(0).min(6) as usize;
-    let mut st = S { demo_viz: false, demo_block: false, marq: Live::new([0.0, 0.0]), marq_w: [0.0, 0.0], marq_t: 0.0, film_seen: -1.0, crop0: [0.0, 0.0],
+    let mut st = S { demo_viz: false, demo_block: false, demo_guide: false, marq: Live::new([0.0, 0.0]), marq_w: [0.0, 0.0], marq_t: 0.0, film_seen: -1.0, crop0: [0.0, 0.0],
         store, prefs, hist, page, dir: 1, expanded: HashSet::new(), sub_draft: None, shake: String::new(), swipe: None,
         cal: Calendar { y: t.year(), m: t.month(), sel: t, dir: 0, flip: 0 }, day_clip: vec![],
         search: TextEdit::new(""), playlist, lock_app: TextEdit::new(""), lock_tags: TextEdit::new(""),
         menu: None, modal: None, toasts: vec![], toast_n: 0, focus_view: false, full: false, visible: true,
-        play: Play { id, pos, dur, ..Default::default() }, seek: Live::new(0.0), time_txt: LiveText::new(m::clock(pos)), ring: Live::new([0.0, 0.0]), tring: Live::new([0.0, 0.0]), nudge: Live::new([0.0, 0.0]), drag: Live::new([0.0, 0.0]), wall: None,
+        play: Play { id, pos, dur, ..Default::default() }, old_film: None, seek: Live::new(0.0), time_txt: LiveText::new(m::clock(pos)), ring: Live::new([0.0, 0.0]), tring: Live::new([0.0, 0.0]), nudge: Live::new([0.0, 0.0]), drag: Live::new([0.0, 0.0]), wall: None,
         yt: Yt { url: TextEdit::new(""), video: true, job: None, note: String::new(), pct: 0.0, version: String::new(), bad: false },
         now_app: None, last_track: None, trusted: true, block: None, snooze_until: None, low_power_auto: false, power_need: None,
         backups: vec![], hover_bucket: None, login_item: false, drop_hover: false, anchors: HashMap::new(), fields: HashMap::new(), set_mode_tab: String::new(), picking: "", look_tab: "theme", hsv: None, placing: None, chart_w: 760.0, images: None, pics: RefCell::default(), stamp: HashMap::new(),
@@ -235,6 +238,12 @@ impl S {
         let i = &pics[&key];
         i.is_ready().then(|| i.pixels().clone())
     }
+    /// The app's own icon, drawn by macOS's rules for icons rather than ours.
+    pub fn app_icon(&self) -> Option<Pixels> { let i = self.images.as_ref()?.load_scaled(include_bytes!("../assets/icon.png").to_vec(), 80.0, 2.0); i.wait().ok(); i.is_ready().then(|| i.pixels().clone()) }
+    // ───────── corner view ─────────
+    /// The page as small clear panels in the corners, so the film shows.
+    pub fn corners(&self) -> bool { self.pref_on("corner", false) }
+    pub fn set_corners(&mut self, on: bool) { self.menu = None; self.dir = 0; self.set_pref("corner", json!(on)); }
     /// The file at `rel` was replaced: show the new one.
     pub fn restamp(&mut self, rel: &str) { *self.stamp.entry(rel.into()).or_default() += 1; }
 
@@ -256,8 +265,13 @@ impl S {
     /// Plays, pauses and mutes the wallpaper to match what is on screen.
     pub fn wall_state(&mut self) {
         let covered = self.song_video_on();
+        // Switched back on, its last picture is stale: wait for it to move, as for a new one.
+        if covered && !self.play.film_seen_on && !self.headless { (self.play.film_on, self.play.film_set, self.play.film_first, self.play.film_when) = (false, false, None, None); }
+        self.play.film_seen_on = covered;
+        // (it keeps moving until the song's film has faded in over it)
+        let hidden = covered && self.play.film_set;
         let (on, vol) = (self.prefs["wallSound"]["on"] == json!(true), self.prefs["wallSound"]["volume"].as_f64().unwrap_or(0.5));
-        let run = self.visible && !self.saver() && !covered;
+        let run = self.visible && !self.saver() && !hidden;
         if let Some(p) = self.wall.as_ref().and_then(|w| w.player.as_ref()) {
             p.set_muted(!on || covered || !self.visible);
             p.set_volume((vol * vol * vol) as f32);
@@ -273,6 +287,27 @@ impl S {
     pub fn song(&self) -> Option<&Value> { m::track(self.d(), &self.play.id) }
     pub fn song_video_on(&self) -> bool { self.play.video.is_some() && self.pref_on("songVideo", true) && self.bar_shown() }
     pub fn bar_shown(&self) -> bool { !self.pref_on("barHidden", false) && self.song().is_some() }
+    /// Whether the song's film has a picture to show. Drawn sooner, it flashes an empty frame.
+    pub fn film_shown(&self) -> bool { self.song_video_on() && self.play.film_on }
+    /// Watches a new film until it is moving, then lets it fade in over what was there. Returns whether to redraw.
+    fn tick_film(&mut self) -> bool {
+        let Some(v) = &self.play.video else { self.old_film = None; return false };
+        if self.play.film_set { return false; }
+        if self.headless { (self.play.film_on, self.play.film_set) = (true, true); self.old_film = None; return true; }
+        if !self.play.film_on {
+            let Some(at) = v.presented_time().filter(|_| !v.is_seeking()) else { return false };
+            let (first, since) = (*self.play.film_first.get_or_insert(at), self.play.film_when.get_or_insert_with(Instant::now).elapsed());
+            if at == first && self.play.playing && since < Duration::from_secs(2) { return false; }
+            self.play.film_on = true;
+            self.play.film_when = Some(Instant::now());
+            return true;
+        }
+        if self.play.film_when.is_some_and(|t| t.elapsed() < Duration::from_millis(900)) { return false; }
+        self.play.film_set = true;
+        self.old_film = None;
+        self.wall_state();
+        true
+    }
     /// The slider is 0–1; loudness follows its cube, the way ears hear it.
     pub fn set_vol(&mut self, v: f64) {
         let v = v.clamp(0.0, 1.0);
@@ -295,9 +330,12 @@ impl S {
         self.sound(Cmd::Load { id: SONG.into(), path });
         let v = self.vol();
         self.sound(Cmd::Volume { id: SONG.into(), volume: (v * v * v) as f32 });
-        if let Some(v) = self.play.video.take() { v.pause(); }
+        let shown = self.film_shown();
+        if let Some(v) = self.play.video.take() { v.pause(); if shown { self.old_film = Some((self.play.n, v)); } }
         let video = Some(s(&t, "videoAssetPath")).filter(|p| !p.is_empty()).and_then(|p| self.store.resolve(p)).filter(|p| p.is_file()).map(|p| { let p = Player::new(p.into()); p.set_muted(true); if pos > 0.5 { p.seek(pos); } p });
-        self.play = Play { id: id.into(), pos, dur: t["durationSeconds"].as_f64().unwrap_or(0.0), loaded: true, video, ..Default::default() };
+        self.play = Play { id: id.into(), pos, dur: t["durationSeconds"].as_f64().unwrap_or(0.0), loaded: true, video, n: self.play.n + 1, ..Default::default() };
+        self.play.film_seen_on = self.song_video_on();
+        self.tick_film();
         let a = &mut self.store.data["lockIn"]["audio"];
         a["activeTrackId"] = json!(id);
         a["currentTimeSeconds"] = json!(pos);
@@ -309,6 +347,9 @@ impl S {
     pub fn reload_video(&mut self) {
         if let Some(v) = self.play.video.take() { v.pause(); }
         self.play.video = self.song().map(|t| s(t, "videoAssetPath").to_string()).filter(|p| !p.is_empty()).and_then(|p| self.store.resolve(&p)).filter(|p| p.is_file()).map(|p| { let v = Player::new(p.into()); v.set_muted(true); v.seek(self.play.pos); v });
+        self.play.n += 1;
+        (self.play.film_on, self.play.film_set, self.play.film_first, self.play.film_when) = (false, false, None, None);
+        self.tick_film();
         self.wall_state();
     }
     pub fn set_playing(&mut self, on: bool, tx: &mut Tx) {
@@ -427,7 +468,7 @@ impl S {
     pub fn tick(&mut self, pos: Option<f64>, tx: &mut Tx) -> bool {
         self.tick_n += 1;
         if self.visible && !self.play.playing && self.prefs["wallSound"]["viz"] == json!(true) { if let Some(p) = self.wall.as_ref().and_then(|w| w.player.as_ref()) { viz::wall_clock(p.time(), p.duration().unwrap_or(0.0)); } }
-        let mut redraw = self.tick_song(pos, tx);
+        let mut redraw = self.tick_song(pos, tx) | self.tick_film();
         let now = Utc::now();
         if self.dirty && self.save_at.is_some_and(|t| t <= Instant::now()) { self.flush(); }
         if now.timestamp() == self.last_sec { return redraw; }
@@ -487,9 +528,7 @@ impl S {
                     else if late.abs() > 1.5 { if self.tick_n % 4 == 0 { v.seek(p + 0.1); } }
                     else { let r = if late.abs() < 0.035 { 1.0 } else { ((1.0 + late * 0.6).clamp(0.8, 1.3) * 50.0).round() as f32 / 50.0 }; if (v.rate() - r).abs() > 0.005 { v.set_rate(r); } }
                 }
-                let first = !self.play.video_ready && self.play.video.is_some();
-                self.play.video_ready |= first;
-                first
+                false
             }
             // No position twice in a row, well into the song: it ended.
             None => { self.play.ends += 1; if self.play.ends < 3 { return false; } self.play.ends = 0; self.step(1, true, tx); true }
@@ -593,7 +632,8 @@ impl S {
         self.hist = History::parse(self.d());
         self.pics.borrow_mut().clear();
         self.sound(Cmd::Unload { id: SONG.into() });
-        self.play = Play { id: s(m::audio(self.d()), "activeTrackId").into(), ..Default::default() };
+        self.old_film = None;
+        self.play = Play { id: s(m::audio(self.d()), "activeTrackId").into(), n: self.play.n + 1, ..Default::default() };
         self.wall = None;
         self.sync_wall();
         self.save();

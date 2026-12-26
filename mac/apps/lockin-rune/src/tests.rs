@@ -121,6 +121,14 @@ fn shortcuts_and_songs() {
     shortcut(&mut rt, Key::Up, shift); assert_eq!(rt.state.page, 5); shortcut(&mut rt, Key::Down, shift); assert_eq!(rt.state.page, 6);
     shortcut(&mut rt, Key::Command('+'), cmd); assert!(rt.state.pref_num("scale", 100.0) > 100.0); shortcut(&mut rt, Key::Command('0'), cmd); assert_eq!(rt.state.pref_num("scale", 100.0), 100.0);
     shortcut(&mut rt, Key::Text("f".into()), Mods::default()); assert!(rt.state.focus_view); shortcut(&mut rt, Key::Escape, Mods::default()); assert!(!rt.state.focus_view);
+    // the corner view: every page, then back out
+    shortcut(&mut rt, Key::Text("c".into()), Mods::default()); assert!(rt.state.corners());
+    for i in 0..7 { rt.update(move |s, _| s.go(i)); run(&mut rt, 0.4); }
+    // a deleted task in the corner list offers to come back, and does
+    rt.update(|s, _| { m::create_task(&mut s.store.data, m::NewTask { title: "Bin me".into(), due: m::ymd(m::today()), ..Default::default() }).unwrap(); let id = m::arr(s.d(), "tasks").iter().find(|t| m::s(t, "title") == "Bin me").map(|t| m::s(t, "id").to_string()).unwrap(); m::trash_task(&mut s.store.data, &id); s.set_pref("tab", json!("deleted")); s.go(2); }); run(&mut rt, 0.6);
+    assert_eq!(m::tab_count(rt.state.d(), "deleted"), 1); tap(&mut rt, "Restore"); assert_eq!(m::tab_count(rt.state.d(), "deleted"), 0, "restored from the corner view");
+    rt.update(|s, _| s.set_pref("tab", json!("today")));
+    shortcut(&mut rt, Key::Escape, Mods::default()); assert!(!rt.state.corners());
     // songs
     // (copying files in runs on a thread that needs the live window; the self-test covers it)
     let a = rt.state.store.assets_dir().join("audio"); std::fs::create_dir_all(&a).unwrap();
