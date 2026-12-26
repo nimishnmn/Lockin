@@ -1,0 +1,199 @@
+/* lockin' Settings as panels + centred window (js/features/settings-panels.js) */
+
+/* ── panel grid ── */
+.settings-grid.lk-set-grid {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)) !important;
+  grid-auto-rows: 1fr;
+  gap: 14px !important;
+  align-items: stretch !important;
+}
+.lk-set-grid > .lk-set-tile:not(.lk-set-open) {
+  grid-column: auto !important;
+  grid-row: auto !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  display: flex !important;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px 18px 16px !important;
+  cursor: pointer;
+  overflow: hidden !important;
+  transition: border-color .18s ease, background-color .18s ease, translate .22s var(--lk-spring-snap, ease), scale .22s var(--lk-spring-snap, ease) !important;
+}
+/* a closed panel shows only its header and summary */
+.lk-set-grid > .lk-set-tile:not(.lk-set-open) > :not(.panel-header):not(.lk-set-sum) { display: none !important; }
+.lk-set-grid > .lk-set-tile:not(.lk-set-open):hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--st-line-2, #2a2a34)) !important; translate: 0 -2px; }
+.lk-set-grid > .lk-set-tile:not(.lk-set-open):active { translate: 0 0; scale: .985; transition-duration: .08s !important; }
+/* the bundle forces transform: translateZ(0) + will-change on cards over a wallpaper */
+.app-shell .workspace-view .settings-grid.lk-set-grid > .lk-set-tile { will-change: auto !important; }
+.app-shell .workspace-view .settings-grid.lk-set-grid > .lk-set-tile:not(.lk-set-open) { transform: none !important; }
+/* finished entry animations stop holding a transform (which would trap the fixed
+   window), but stay switched on, so later page changes still animate the same way */
+.lk-set-still { animation-fill-mode: backwards !important; }
+.lk-set-grid > .lk-set-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.lk-set-tile > .panel-header { display: flex !important; align-items: center; gap: 8px; margin: 0 !important; }
+.lk-set-tile > .panel-header > div:first-child { flex: 1; min-width: 0; }
+.lk-set-tile > .panel-header > div:first-child svg {
+  box-sizing: content-box;
+  padding: 7px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.lk-set-go { color: var(--st-muted, #8a8a96); display: inline-flex; transition: transform .22s var(--lk-spring-snap, ease), color .18s ease; }
+.lk-set-tile:hover .lk-set-go { color: var(--accent); transform: translate(2px, -2px); }
+.lk-set-open .lk-set-go { display: none; }
+
+.lk-set-sum p { margin: 0; font: 400 12.5px/17px var(--st-body, inherit); color: var(--st-muted, #8a8a96); }
+.lk-set-vals { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; padding-top: 10px; }
+.lk-set-sum { display: flex; flex-direction: column; flex: 1; }
+.lk-set-vals span {
+  font: 500 11.5px/14px var(--st-body, inherit);
+  padding: 4px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--st-line-2, #2a2a34);
+  color: var(--st-text, #ececf1);
+  white-space: nowrap;
+}
+.lk-set-open > .lk-set-sum { display: none !important; }
+
+.lk-set-tile .lk-set-close {
+  display: none !important;
+  width: 30px; height: 30px;
+  border-radius: 9px;
+  border: 1px solid var(--st-line-2, #2a2a34);
+  background: transparent;
+  color: var(--st-muted, #8a8a96);
+  align-items: center; justify-content: center;
+  cursor: pointer;
+  transition: color .15s ease, background-color .15s ease;
+}
+.lk-set-tile .lk-set-close:hover { color: var(--st-text, #fff); background: #ffffff12; }
+.lk-set-tile.lk-set-open .lk-set-close { display: inline-flex !important; padding: 0 !important; }
+.lk-set-tile .lk-set-close svg { width: 16px !important; height: 16px !important; padding: 0 !important; background: none !important; color: currentColor !important; stroke: currentColor !important; flex: none; }
+.settings-section.lk-set-open:focus, .settings-section.lk-set-open:focus-visible { outline: none !important; }
+
+.lk-set-ghost { opacity: .55; cursor: pointer; pointer-events: none; transition: opacity .2s; } /* copy of the open tile: stays in the grid, dimmed */
+.lk-set-ghost.lk-set-ghost { animation: none !important; transform: none !important; }
+
+/* ── centred window ── */
+.lk-set-lift { transform: none !important; filter: none !important; contain: none !important; will-change: auto !important; z-index: auto !important; }
+.lk-set-backdrop {
+  position: fixed; inset: 0;
+  z-index: 900;
+  background: #000000a6;
+  opacity: 0;
+  transition: opacity .22s ease;
+}
+.lk-set-backdrop.on { opacity: 1; }
+
+.app-shell .workspace-view .settings-grid > .settings-section.lk-set-open {
+  position: fixed !important;
+  z-index: 901 !important;
+  inset: 0 !important;
+  margin: auto !important;               /* centred by its edges: no transform needed */
+  width: min(680px, calc(100vw - 64px)) !important;
+  height: -webkit-fit-content !important;
+  height: fit-content !important;
+  max-height: min(80vh, 780px) !important;
+  min-height: 0 !important;
+  grid-column: auto !important;
+  grid-row: auto !important;
+  translate: none !important;
+  scale: none !important;
+  will-change: auto !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+  cursor: default;
+  background: var(--st-card, #131317) !important;
+  border: 1px solid var(--st-line-2, #2a2a34) !important;
+  border-radius: 18px !important;
+  box-shadow: 0 30px 80px #000000a0 !important;
+  padding: 22px 26px 26px !important;
+  opacity: 0 !important;
+  /* fly from the panel's spot */
+  transform: translate(var(--lk-from-x, 0px), var(--lk-from-y, 0px)) scale(var(--lk-from-s, .96)) !important;
+  transition: transform .42s var(--lk-spring-soft, cubic-bezier(.22, 1, .36, 1)), opacity .2s ease !important;
+}
+.app-shell .workspace-view .settings-grid > .settings-section.lk-set-open.lk-set-in { opacity: 1 !important; transform: none !important; }
+.app-shell .workspace-view .settings-grid > .settings-section.lk-set-open.lk-set-out {
+  opacity: 0 !important;
+  transform: translateY(10px) scale(.97) !important;
+  transition: transform .22s ease, opacity .18s ease !important;
+}
+/* header pinned to the window's top edge: the window has no top padding and no
+   scroll bounce, so the sticky header never shifts; its background is solid so
+   nothing scrolling under it shows through (glass sets --lk-win-head) */
+.app-shell .workspace-view .settings-grid > .settings-section.lk-set-open { padding-top: 0 !important; overscroll-behavior: none !important; }
+.lk-set-open > .panel-header {
+  position: sticky !important; top: 0 !important;
+  z-index: 3;
+  margin: 0 -26px 14px !important;
+  padding: 16px 20px 14px 26px !important;
+  background: var(--lk-win-head, var(--st-card, #131317)) !important;
+  border-bottom: 1px solid var(--st-line, #1f1f27);
+  transform: none !important; translate: none !important;
+}
+/* window text: the header is there at once, the rest follows quickly */
+.lk-set-open > .panel-header .lk-tx { animation: none !important; }
+.lk-set-open .lk-tx { --lk-tx-step: 9ms; --lk-tx-dur: .34s; --lk-tx-y: 6px; --lk-tx-blur: 3px; }
+.lk-set-open > .panel-header h2 { font-size: 17px !important; }
+.settings-section.lk-set-open::-webkit-scrollbar { width: 0; height: 0; display: none; }
+.settings-section.lk-set-open::-webkit-scrollbar-thumb { background: #ffffff22; border-radius: 8px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-section.lk-set-open, .settings-section.lk-set-open.lk-set-out, .lk-set-backdrop, .lk-set-tile { transition: none !important; }
+}
+html.lk-power-saver .settings-section.lk-set-open { transition-duration: .12s !important; }
+
+/* logical order: look & sound first, then behaviour, then data */
+.lk-set-grid > [data-lk-tile="appearance-section"] { order: 1 !important; }
+.lk-set-grid > [data-lk-tile="audio-player-section"] { order: 2 !important; }
+.lk-set-grid > [data-lk-tile="alert-section"] { order: 3 !important; }
+.lk-set-grid > [data-lk-tile="bell-section"] { order: 4 !important; }
+.lk-set-grid > [data-lk-tile="lockin-mode-section"] { order: 5 !important; }
+.lk-set-grid > [data-lk-tile="tracker-section"] { order: 6 !important; }
+.lk-set-grid > [data-lk-tile="offline-section"] { order: 7 !important; }
+.lk-set-grid > [data-lk-tile="backup-section"] { order: 8 !important; }
+.lk-set-grid > [data-lk-tile="other"] { order: 9 !important; }
+
+/* while a window fades out, clicks go straight to the panels below */
+.lk-set-backdrop:not(.on) { pointer-events: none; }
+.app-shell .workspace-view .settings-grid > .settings-section.lk-set-open.lk-set-out { pointer-events: none !important; }
+
+/* ── simple settings (2026-12-10): icon + name only, no explanations ──
+   Tiles show their icon and title; inside a window, descriptions, hints and
+   notes are hidden. Icons are white (theme-coloured strokes read poorly). */
+.lk-set-grid > .lk-set-tile:not(.lk-set-open) > .lk-set-sum,
+.settings-grid :is(.settings-description, .lk-trap-hint, .lk-glass-note, .lk-ws-note, .lk-te-help, .lk-ws-title small, .viz-preset-btn small, .lk-edit-hint) { display: none !important; }
+.settings-grid .lk-set-tile.lk-set-tile .switch-row small,
+.settings-grid .lk-set-tile.lk-set-tile .lk-ws-row small { display: none !important; }
+.settings-grid.lk-set-grid { grid-auto-rows: auto; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)) !important; gap: 10px !important; }
+.lk-set-grid > .lk-set-tile:not(.lk-set-open) { padding: 12px 14px !important; gap: 0; }
+/* the tile is one row: icon · name · arrow, all on one centre line */
+.lk-set-tile > .panel-header > div:first-child { display: flex !important; align-items: center; gap: 10px; }
+.lk-set-tile > .panel-header h2 { font-size: 14px !important; line-height: 18px !important; margin: 0 !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.settings-grid .lk-set-tile svg, .settings-grid .settings-section > .panel-header svg { color: var(--st-text, #ececf1) !important; stroke: currentColor !important; }
+.lk-set-tile > .panel-header > div:first-child svg { background: color-mix(in srgb, var(--st-text, #fff) 9%, transparent) !important; }
+.lk-set-tile .lk-set-go svg { color: var(--st-muted, #8a8a96) !important; }
+
+/* every tile enters the same way, one after another (25 ms apart) */
+.settings-grid.lk-set-grid > .lk-set-tile:not(.lk-set-open):not(.lk-set-ghost) { animation-duration: .38s !important; }
+.settings-grid.lk-set-grid > .lk-set-tile:nth-child(1) { animation-delay: 0.000s !important; }
+.settings-grid.lk-set-grid > .lk-set-tile:nth-child(2) { animation-delay: 0.025s !important; }
+.settings-grid.lk-set-grid > .lk-set-tile:nth-child(3) { animation-delay: 0.050s !important; }
+.settings-grid.lk-set-grid > .lk-set-tile:nth-child(4) { animation-delay: 0.075s !important; }
+.settings-grid.lk-set-grid > .lk-set-tile:nth-child(5) { animation-delay: 0.100s !important; }
+.settings-grid.lk-set-grid > .lk-set-tile:nth-child(6) { animation-delay: 0.125s !important; }
+.settings-grid.lk-set-grid > .lk-set-tile:nth-child(7) { animation-delay: 0.150s !important; }
+.settings-grid.lk-set-grid > .lk-set-tile:nth-child(8) { animation-delay: 0.175s !important; }
+.settings-grid.lk-set-grid > .lk-set-tile:nth-child(9) { animation-delay: 0.200s !important; }
+.settings-grid.lk-set-grid > .lk-set-tile:nth-child(10) { animation-delay: 0.225s !important; }
+.settings-grid.lk-set-grid > .lk-set-tile:nth-child(11) { animation-delay: 0.250s !important; }
+.settings-grid.lk-set-grid > .lk-set-tile:nth-child(12) { animation-delay: 0.275s !important; }
+.settings-grid.lk-set-grid > .lk-set-tile:nth-child(13) { animation-delay: 0.300s !important; }
+.settings-grid.lk-set-grid > .lk-set-tile:nth-child(14) { animation-delay: 0.325s !important; }
+.settings-grid.lk-set-grid > .lk-set-tile:nth-child(15) { animation-delay: 0.350s !important; }
+.settings-grid.lk-set-grid > .lk-set-tile:nth-child(16) { animation-delay: 0.375s !important; }

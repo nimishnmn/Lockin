@@ -1,0 +1,72 @@
+/* ─────────────────────────────────────────────────────────────────────────
+   Tasks page layout (2026-12-10)
+   * one centre line per row: check · title + meta · delete, all vertically centred,
+     no empty band under the text;
+   * concentric corners: a rounded thing inside a rounded thing shares its centre,
+     so outer radius = inner radius + the gap between them
+       card:   12 px padding + 32 px check (r 16)  → card radius 28
+       tabs:   3 px padding + pill tabs            → pill container
+       count:  pill inside a pill tab, 6 px inset  → both pills;
+   * task names show at once (no long staggered fade on this page).
+   ───────────────────────────────────────────────────────────────────────── */
+html.lk-studio .app-shell .task-list { display: flex !important; flex-direction: column !important; gap: 8px !important; padding: 0 !important; }
+html.lk-studio .app-shell .task-swipe-card { margin: 0 !important; border-radius: 28px !important; }
+html.lk-studio .app-shell .task-swipe-backdrop { border-radius: 28px !important; }
+html.lk-studio .app-shell .task-card.task-card-swipe {
+  display: grid !important;
+  grid-template-columns: 32px minmax(0, 1fr) 32px !important;
+  align-items: center !important;
+  column-gap: 12px !important;
+  min-height: 0 !important;
+  height: auto !important;
+  padding: 12px !important;
+  border-radius: 28px !important;
+}
+html.lk-studio .app-shell .task-card .check-button.task-inline-check {
+  width: 32px !important; height: 32px !important; min-width: 0 !important; margin: 0 !important; padding: 0 !important;
+  display: grid !important; place-items: center !important; border-radius: 50% !important; align-self: center !important;
+}
+html.lk-studio .app-shell .task-card-copy { display: flex !important; flex-direction: column !important; justify-content: center !important; gap: 3px !important; min-width: 0 !important; margin: 0 !important; padding: 0 !important; }
+html.lk-studio .app-shell .task-card-copy h3 {
+  margin: 0 !important; font: 600 14px/18px var(--st-body) !important;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+html.lk-studio .app-shell .task-swipe-card.done .task-card-copy h3 { color: var(--st-muted) !important; text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--st-muted) 60%, transparent); }
+html.lk-studio .app-shell .task-meta { display: flex !important; align-items: center !important; gap: 6px !important; margin: 0 !important; padding: 0 !important; }
+html.lk-studio .app-shell .task-meta span {
+  margin: 0 !important; padding: 0 8px !important; height: 18px; display: inline-flex; align-items: center;
+  font: 500 10.5px/1 var(--st-mono) !important; border-radius: 999px !important;
+  background: color-mix(in srgb, var(--st-text, #fff) 8%, transparent) !important; color: var(--st-muted) !important; border: 0 !important;
+}
+html.lk-studio .app-shell .task-meta span:last-child { text-transform: capitalize; }
+html.lk-studio .app-shell .task-delete-button {
+  width: 32px !important; height: 32px !important; margin: 0 !important; padding: 0 !important; position: static !important;
+  display: grid !important; place-items: center !important; border-radius: 50% !important; align-self: center !important;
+  background: none !important; border: 0 !important; color: var(--st-muted) !important; opacity: 0; transition: opacity .15s, background .15s, color .15s !important;
+}
+html.lk-studio .app-shell .task-card:hover .task-delete-button, html.lk-studio .app-shell .task-delete-button:focus-visible { opacity: 1; }
+html.lk-studio .app-shell .task-delete-button:hover { background: color-mix(in srgb, #ff6b6b 16%, transparent) !important; color: #ff8a8a !important; }
+
+/* filter tabs: pill container, pill tabs, pill counts (all concentric) */
+html.lk-studio .app-shell .task-segment-row { display: flex !important; align-items: center !important; gap: 8px !important; margin: 0 0 12px !important; padding: 0 !important; }
+html.lk-studio .app-shell .task-segment-row > .segmented-control {
+  display: inline-flex !important; align-items: center !important; gap: 2px !important; padding: 3px !important;
+  border-radius: 999px !important; width: auto !important; height: auto !important;
+}
+html.lk-studio .app-shell .task-segment-row > .segmented-control > button {
+  height: 32px !important; padding: 0 6px 0 14px !important; gap: 8px !important; margin: 0 !important;
+  display: inline-flex !important; align-items: center !important; border-radius: 999px !important;
+  border: 0 !important; font: 500 12px/1 var(--st-body) !important; white-space: nowrap;
+}
+html.lk-studio .app-shell .task-segment-row > .segmented-control > button > span {
+  min-width: 20px; height: 20px; padding: 0 6px; margin: 0 !important;
+  display: inline-grid; place-items: center; border-radius: 999px !important;
+  font: 600 10.5px/1 var(--st-mono) !important; background: var(--st-item-hi) !important;
+}
+html.lk-studio .app-shell .task-segment-row > .segmented-control > button.active > span {
+  background: color-mix(in srgb, var(--accent) 24%, transparent) !important; color: var(--accent) !important;
+}
+html.lk-studio .app-shell .task-segment-row > .task-clear-button { height: 38px !important; border-radius: 999px !important; padding: 0 14px !important; }
+
+/* task names appear with the page, not after it */
+.workspace-view .task-list .lk-tx { --lk-i: 0 !important; --lk-tx-dur: .32s; --lk-tx-blur: 3px; }

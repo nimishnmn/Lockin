@@ -1,0 +1,305 @@
+/* lockin' dynamic layout, proximity and power modes (see js/features/dynamic-panels.js).
+ *
+ * RULE: these grid rules must beat every page's own layout CSS (theme-studio
+ * gives pages grid-areas, gaps and align-items with !important). So every
+ * selector repeats its attribute (specificity 0,3,0 for the grid, 0,5,0 for a
+ * cell). Keep that pattern when you add a rule here, and never give a page
+ * rule more than two classes for grid / gap / align / grid-column / grid-row.
+ */
+
+/* ───────── grid layout (saved or being edited) ───────── */
+[data-lk-grid][data-lk-grid][data-lk-grid] {
+  display: grid !important;
+  grid-template-columns: repeat(var(--lk-cols, 12), minmax(0, 1fr)) !important;
+  grid-template-areas: none !important;
+  grid-auto-rows: var(--lk-row, 90px) !important;
+  grid-auto-flow: row dense !important;
+  gap: 12px !important;
+  align-items: stretch !important;
+  justify-items: stretch !important;
+  position: relative;
+}
+[data-lk-grid][data-lk-grid][data-lk-grid] > [data-lk-cell][data-lk-cell] {
+  grid-column: var(--lk-gx) / span var(--lk-gw) !important;
+  grid-row: var(--lk-gy) / span var(--lk-gh) !important;
+  width: auto !important; height: auto !important;
+  min-width: 0 !important; min-height: 0 !important;
+  max-width: none !important; max-height: none !important;
+  margin: 0 !important;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  container-type: size;
+  container-name: lkcell;
+  box-sizing: border-box;
+}
+[data-lk-grid][data-lk-grid][data-lk-grid] > [data-lk-cell][data-lk-cell]::-webkit-scrollbar { width: 0; height: 0; }
+[data-lk-grid][data-lk-grid][data-lk-grid] > :not([data-lk-cell][data-lk-cell]) { grid-column: 1 / -1 !important; }
+
+/* ───────── edit mode ───────── */
+[data-lk-editing][data-lk-editing][data-lk-editing] {
+  background-image: var(--lk-grid-bg) !important;
+  background-repeat: repeat !important;
+  background-position: 0 0 !important;
+  padding-bottom: calc(var(--lk-row, 90px) * 3) !important;
+  border-radius: 12px;
+  animation: lk-edit-in .35s ease both;
+}
+@keyframes lk-edit-in { from { background-color: transparent; } }
+[data-lk-editing][data-lk-editing][data-lk-editing] > [data-lk-cell][data-lk-cell] {
+  cursor: grab;
+  outline: 1.5px dashed color-mix(in srgb, var(--accent, #84f59c) 55%, transparent);
+  outline-offset: -1px;
+  user-select: none;
+  touch-action: none;
+  position: relative;
+  transition: outline-color .2s, box-shadow .25s;
+}
+[data-lk-editing][data-lk-editing][data-lk-editing] > [data-lk-cell][data-lk-cell] * { pointer-events: none !important; }
+[data-lk-editing][data-lk-editing][data-lk-editing] > [data-lk-cell][data-lk-cell]:hover { outline-color: var(--accent, #84f59c); }
+[data-lk-editing][data-lk-editing][data-lk-editing] > [data-lk-cell][data-lk-cell][data-lk-hit="e"] { cursor: ew-resize; }
+[data-lk-editing][data-lk-editing][data-lk-editing] > [data-lk-cell][data-lk-cell][data-lk-hit="s"] { cursor: ns-resize; }
+[data-lk-editing][data-lk-editing][data-lk-editing] > [data-lk-cell][data-lk-cell][data-lk-hit="se"] { cursor: nwse-resize; }
+[data-lk-editing][data-lk-editing][data-lk-editing] > [data-lk-cell][data-lk-cell][data-lk-dragging] {
+  z-index: 20; cursor: grabbing;
+  outline: 2px solid var(--accent, #84f59c);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, .45);
+}
+/* size badge + corner handle */
+[data-lk-editing][data-lk-editing][data-lk-editing] > [data-lk-cell][data-lk-cell]::after {
+  content: attr(data-lk-size);
+  position: absolute; right: 6px; bottom: 6px; z-index: 5;
+  padding: 3px 8px 3px 9px; border-radius: 999px;
+  font: 600 11px/14px "JetBrains Mono", ui-monospace, monospace;
+  color: #0b0b0d; background: var(--accent, #84f59c);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .35);
+  pointer-events: none;
+}
+.lk-editing-layout .workspace-view { animation: none !important; }
+
+.lk-edit-bar {
+  position: fixed; left: 50%; bottom: 96px; z-index: 9000;
+  display: flex; align-items: center; gap: 8px;
+  padding: 7px 8px 7px 14px; border-radius: 999px;
+  background: #131317; border: 1px solid rgba(255, 255, 255, .1);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, .5);
+  font: 500 12.5px/16px var(--st-body, Inter, system-ui, sans-serif); color: #ececf1;
+  transform: translateX(-50%);
+  animation: lk-bar-in .45s var(--lk-spring-snap, cubic-bezier(.2, .9, .3, 1)) both;
+  white-space: nowrap;
+}
+.lk-edit-bar.out { animation: lk-bar-out .2s ease-in both; }
+@keyframes lk-bar-in { from { opacity: 0; transform: translate(-50%, 14px) scale(.96); filter: blur(4px); } to { opacity: 1; transform: translate(-50%, 0); filter: none; } }
+@keyframes lk-bar-out { to { opacity: 0; transform: translate(-50%, 10px) scale(.97); } }
+.lk-edit-bar b { font-weight: 650; }
+.lk-edit-hint { color: #8b8b96; }
+.lk-edit-cols { color: #b9b9c3; font-variant-numeric: tabular-nums; min-width: 74px; text-align: center; }
+.lk-edit-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent, #84f59c); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, #84f59c) 22%, transparent); }
+.lk-edit-sep { width: 1px; height: 18px; background: rgba(255, 255, 255, .1); margin: 0 2px; }
+.lk-edit-bar button {
+  height: 28px; min-width: 28px; padding: 0 12px; border-radius: 999px; border: 0; cursor: pointer;
+  background: rgba(255, 255, 255, .07); color: #ececf1; font: inherit; font-weight: 600;
+  transition: background .15s, transform .15s;
+}
+.lk-edit-bar button[data-a^="cols"] { padding: 0; font-size: 15px; }
+.lk-edit-bar button:hover { background: rgba(255, 255, 255, .13); }
+.lk-edit-bar button:active { transform: scale(.95); }
+.lk-edit-bar button.primary { background: var(--accent, #84f59c); color: #0b0b0d; }
+
+/* holding a page button: a bar fills under it for 1 s */
+.nav-stack button.lk-holding { overflow: hidden; }
+.nav-stack button.lk-holding::after {
+  content: ""; position: absolute; left: 14%; right: 14%; bottom: 3px; height: 2px; border-radius: 2px;
+  background: var(--accent, #84f59c); transform-origin: left center;
+  animation: lk-hold .85s linear .15s both;
+  pointer-events: none;
+}
+@keyframes lk-hold { from { transform: scaleX(0); opacity: .4; } to { transform: scaleX(1); opacity: 1; } }
+
+/* ───────── panels size their own content (container queries) ───────── */
+/* metric cards: icon + value side by side, label hides when space is short */
+[data-lk-grid][data-lk-grid][data-lk-grid] > .metric-card[data-lk-cell][data-lk-cell] {
+  padding: clamp(10px, 6.5%, 24px) !important;
+  display: grid !important;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
+  column-gap: 10px; align-content: start;
+}
+[data-lk-grid][data-lk-grid][data-lk-grid] > .metric-card[data-lk-cell][data-lk-cell] > .metric-icon { grid-area: 1 / 1; }
+[data-lk-grid][data-lk-grid][data-lk-grid] > .metric-card[data-lk-cell][data-lk-cell] > span { grid-area: 2 / 1 / 3 / 3; margin-top: 10px; }
+[data-lk-grid][data-lk-grid][data-lk-grid] > .metric-card[data-lk-cell][data-lk-cell] > strong {
+  grid-area: 3 / 1 / 4 / 3; align-self: end; min-width: 0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+html .app-shell [data-lk-grid][data-lk-grid][data-lk-grid] > .metric-card[data-lk-cell][data-lk-cell] > strong {
+  font-size: clamp(18px, min(17cqw, 34cqh), 96px) !important;
+  line-height: 1.05 !important;
+}
+@container lkcell (max-height: 150px) or (max-width: 210px) {
+  .metric-card > span:not(.metric-icon) { display: none !important; }
+  .metric-card > .metric-icon { grid-area: 1 / 1 / 4 / 2 !important; align-self: center !important; }
+  .metric-card > strong { grid-area: 1 / 2 / 4 / 3 !important; align-self: center !important; }
+  /* same specificity as the base rule above so this one wins; the value reads a little bigger than the 36 px icon */
+  html .app-shell [data-lk-grid][data-lk-grid][data-lk-grid] > .metric-card[data-lk-cell][data-lk-cell] > strong { font-size: clamp(16px, min(18cqw, 82cqh), 72px) !important; line-height: 1 !important; }
+  /* the icon follows the number: digits (~0.72em) stay a little taller than the icon */
+  html .app-shell [data-lk-grid][data-lk-grid][data-lk-grid] > .metric-card[data-lk-cell][data-lk-cell] > .metric-icon {
+    width: clamp(20px, calc(min(18cqw, 82cqh) * .66), 36px) !important;
+    height: clamp(20px, calc(min(18cqw, 82cqh) * .66), 36px) !important;
+  }
+  html .app-shell [data-lk-grid][data-lk-grid][data-lk-grid] > .metric-card[data-lk-cell][data-lk-cell] > .metric-icon svg { width: 55% !important; height: 55% !important; }
+}
+@container lkcell (max-width: 120px) {
+  .metric-card > .metric-icon { display: none !important; }
+  .metric-card > strong { grid-area: 1 / 1 / 4 / 3 !important; text-align: center; }
+}
+
+/* data panels: the chart / list fills whatever height the block gives */
+[data-lk-grid][data-lk-grid][data-lk-grid] > .data-panel[data-lk-cell][data-lk-cell],
+[data-lk-grid][data-lk-grid][data-lk-grid] > .settings-section[data-lk-cell][data-lk-cell] { display: flex !important; flex-direction: column; }
+[data-lk-grid][data-lk-grid][data-lk-grid] > [data-lk-cell][data-lk-cell] > :is(.chart-frame, .recharts-responsive-container, .empty-state, .lockin-songs-column, .lockin-playlists-list, .calendar-grid, .mini-task-stack) {
+  flex: 1 1 0 !important; min-height: 0 !important; height: auto !important;
+}
+@container lkcell (max-width: 260px) {
+  .panel-header :is(button, .panel-action) span { display: none !important; }
+  .panel-header :is(p, small) { display: none !important; }
+  .pulse-toolbar .chart-legend { display: none !important; }
+}
+@container lkcell (max-height: 230px) {
+  .empty-state :is(p, span, small) { display: none !important; }
+  .empty-state svg { width: 28px !important; height: 28px !important; }
+  .pulse-toolbar { display: none !important; }
+}
+@container lkcell (max-height: 120px) {
+  .panel-header ~ * { display: none !important; }
+}
+@container lkcell (min-width: 520px) and (min-height: 300px) {
+  .panel-header :is(h2, h3, strong) { font-size: clamp(15px, 3.2cqw, 24px) !important; }
+}
+
+/* ───────── proximity ───────── */
+.lk-prox :is(.calendar-day, .task-card, .task-swipe) { transition: scale .16s cubic-bezier(.2, .8, .2, 1); position: relative; }
+.lk-prox .calendar-day { transform-origin: center; }
+
+/* ───────── power mode button (next to the goal switcher) + menu ───────── */
+.lk-power {
+  position: absolute; top: 14px; left: 340px; width: 36px; height: 36px; padding: 0;
+  display: grid; place-items: center; border-radius: 999px; cursor: pointer;
+  background: var(--st-card, #131317); border: 1px solid var(--st-line, rgba(255, 255, 255, .08));
+  color: var(--st-text, #ececf1);
+  transition: background .18s, color .18s, transform .15s;
+  -webkit-app-region: no-drag;
+}
+.lk-power:hover { background: var(--st-item-hi, #1e1e24); }
+.lk-power:active { transform: scale(.94); }
+.lk-power[data-power="full"] { color: var(--accent, #84f59c); }
+.lk-power[data-power="saver"] { color: #ffd27a; }
+.lk-power svg { display: block; }
+.lk-power-menu {
+  /* look comes from .context-menu (the goal right-click menu); only size and rows here */
+  position: fixed; z-index: 9100; width: 236px !important; max-width: none !important;
+}
+.lk-power-menu.out { animation: lk-menu-out .15s ease-in both !important; pointer-events: none; }
+.lk-power-title { padding: 5px 9px 6px; font: 600 10.5px/14px var(--st-body, Inter, sans-serif); letter-spacing: .6px; text-transform: uppercase; color: #8b8b96; }
+.lk-power-menu button { padding-top: 6px !important; padding-bottom: 6px !important; }
+.lk-power-menu button.active { background: color-mix(in srgb, var(--accent, #84f59c) 12%, transparent); }
+.lk-power-menu button.active svg { color: var(--accent, #84f59c); }
+.lk-power-menu button[data-power="saver"].active svg { color: #ffd27a; }
+.lk-power-menu b { display: block; font: 600 12.5px/16px var(--st-body, Inter, sans-serif); }
+.lk-power-menu small { display: block; font: 500 11px/14px var(--st-body, Inter, sans-serif); color: #8b8b96; margin-top: 1px; }
+
+/* Balanced: glass stays, no blur on text motion */
+.lk-power-balanced .lk-tx { --lk-tx-blur: 0px; }
+/* Saver: solid panels, no wallpaper blur, no text motion, still wallpaper */
+.lk-power-saver .app-shell *, .lk-power-saver .app-shell *::before, .lk-power-saver .app-shell *::after {
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+}
+html.lk-power-saver .app-shell.has-wallpaper :is(.metric-card, .data-panel, .settings-section, .day-panel, .calendar-main, .about-hero, .modal-sheet, .lockin-focus-panel, .lockin-preset-panel, .lockin-player-panel, .lockin-playlist-panel, .toast, .goal-menu, .context-menu, .volume-hud) {
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  background: var(--surface, #131317) !important; /* fully opaque: nothing behind needs compositing */
+}
+.lk-power-saver .app-wallpaper { filter: none !important; }
+.lk-power-saver .lk-tx { animation: none !important; }
+.lk-power-saver .workspace-view, .lk-power-saver .workspace-view * { animation-duration: .01s !important; animation-delay: 0s !important; }
+.lk-power-saver .app-wallpaper-imgvideo { display: none !important; }
+.app-wallpaper-still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.lk-power-saver .app-wallpaper-canvaswrap .app-wallpaper-still ~ *, .lk-power-saver video.app-wallpaper-video:has(+ .app-wallpaper-canvaswrap .app-wallpaper-still) { visibility: hidden; }
+
+@media (prefers-reduced-motion: reduce) {
+  .lk-edit-bar, [data-lk-editing][data-lk-editing][data-lk-editing] { animation: none !important; }
+  .lk-prox :is(.calendar-day, .task-card, .task-swipe) { transition: none; }
+}
+
+/* ───────── calendar day right-click menu (goal-menu look) ───────── */
+.lk-day-menu { min-width: 196px !important; }
+.lk-day-menu-title {
+  padding: 5px 9px 6px; font: 600 10.5px/14px var(--st-body, Inter, sans-serif);
+  letter-spacing: .5px; text-transform: uppercase; color: var(--muted, #8b8b96);
+}
+.lk-day-menu button:disabled { opacity: .38; cursor: default; }
+.lk-day-menu button.danger.armed { background: color-mix(in srgb, #ff5a5a 16%, transparent) !important; color: #ff8a8a !important; }
+
+/* ───────── battery saver button (top bar) ───────── */
+.lk-battery { color: var(--st-muted, #8b8b96) !important; }
+.lk-battery:hover { color: var(--st-text, #ececf1) !important; }
+.lk-battery[aria-pressed="true"] {
+  color: #ffd27a !important;
+  background: color-mix(in srgb, #ffd27a 14%, var(--st-card, #131317));
+  border-color: color-mix(in srgb, #ffd27a 40%, transparent);
+}
+.lk-battery .lk-bat-fill { opacity: .55; }
+
+/* Battery saver: nothing loops forever */
+.lk-power-saver .button-timer-content .time,
+.lk-power-saver .lk-dragging-media .wallpaper-dropzone,
+.lk-power-saver .lk-block-icon { animation: none !important; }
+.lk-power-saver .topbar.lockin-active::after { animation: none !important; opacity: .4; box-shadow: none; }
+/* no live blur anywhere, including the wallpaper and blurred overlays */
+.lk-power-saver .app-wallpaper, .lk-power-saver .app-wallpaper-still { filter: none !important; }
+.lk-power-saver .app-wallpaper-imgvideo { display: none !important; }
+
+/* edit mode: while a panel is dragged, nothing scrolls or selects */
+html.lk-panel-dragging, html.lk-panel-dragging * { overflow-anchor: none !important; user-select: none !important; -webkit-user-select: none !important; scroll-behavior: auto !important; }
+[data-lk-editing][data-lk-editing][data-lk-editing], [data-lk-editing][data-lk-editing][data-lk-editing] * { overflow-anchor: none; }
+
+/* Battery saver (2026-12-10): everything opaque, no video picture, no visualiser */
+html.lk-power-saver .app-shell .global-transport-bar,
+html.lk-power-saver .topbar { background: var(--st-rail, #0e0e11) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+html.lk-power-saver .lk-engine, html.lk-power-saver .lk-song-video { opacity: 0 !important; }
+html.lk-power-saver .app-shell.lk-song-wall > .app-wallpaper:not(.lk-song-video),
+html.lk-power-saver .app-shell.lk-song-wall > .app-wallpaper-canvaswrap { visibility: visible !important; }
+html.lk-power-saver :is(.lk-viz2, .lockin-visualizer, canvas[class*="viz"]) { display: none !important; }
+html.lk-power-saver .app-shell *, html.lk-power-saver .app-shell *::before, html.lk-power-saver .app-shell *::after { animation-iteration-count: 1 !important; }
+
+/* short stat cards (2026-12-10): icon left, label over the value, one centred block,
+   no empty band. Wins over the max-height:150 rule above (same container, later). */
+@container lkcell (max-height: 150px) and (min-width: 211px) {
+  .metric-card > .metric-icon { grid-area: 1 / 1 / 3 / 2 !important; align-self: center !important; margin: 0 !important; }
+  .metric-card > span:not(.metric-icon) { display: block !important; grid-area: 1 / 2 / 2 / 3 !important; margin: 0 0 3px !important; align-self: end !important; line-height: 14px !important; }
+  .metric-card > strong { grid-area: 2 / 2 / 3 / 3 !important; align-self: start !important; margin: 0 !important; }
+  /* one tight block (label right on top of the value), centred in the card */
+  html .app-shell [data-lk-grid][data-lk-grid][data-lk-grid] > .metric-card[data-lk-cell][data-lk-cell] {
+    grid-template-rows: auto auto !important; grid-template-columns: auto minmax(0, 1fr) !important;
+    align-content: center !important; align-items: center !important; column-gap: 14px !important; row-gap: 0 !important;
+    padding-top: 0 !important; padding-bottom: 0 !important;
+  }
+  html .app-shell [data-lk-grid][data-lk-grid][data-lk-grid] > .metric-card[data-lk-cell][data-lk-cell] > strong { font-size: clamp(16px, min(14cqw, 44cqh), 56px) !important; line-height: 1.05 !important; }
+  html .app-shell [data-lk-grid][data-lk-grid][data-lk-grid] > .metric-card[data-lk-cell][data-lk-cell] > .metric-icon {
+    width: clamp(28px, 40cqh, 44px) !important; height: clamp(28px, 40cqh, 44px) !important;
+  }
+}
+/* never-edited Pulse (no saved grid): stat cards are short too */
+.lk-studio .pulse-grid > .metric-card:not([data-lk-cell]) { min-height: 0 !important; height: auto !important; padding: 16px 18px !important; }
+
+/* lists that scroll inside a panel fade out at the edge instead of being cut (2026-12-10) */
+.app-shell :is(.app-list, .lockin-songs-column, .lockin-playlists-list, .mini-task-stack) {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 28px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 28px), transparent 100%);
+  padding-top: 6px; padding-bottom: 20px;
+}
+html .app-shell .pulse-grid > .metric-card:not([data-lk-cell]) {
+  display: grid !important; grid-template-columns: auto minmax(0, 1fr) !important; grid-template-rows: auto auto !important;
+  column-gap: 14px !important; row-gap: 2px !important; align-items: center !important; align-content: center !important;
+}
+html .app-shell .pulse-grid > .metric-card:not([data-lk-cell]) > .metric-icon { grid-area: 1 / 1 / 3 / 2 !important; width: 44px !important; height: 44px !important; margin: 0 !important; }
+html .app-shell .pulse-grid > .metric-card:not([data-lk-cell]) > span { grid-area: 1 / 2 !important; margin: 0 !important; align-self: end !important; }
+html .app-shell .pulse-grid > .metric-card:not([data-lk-cell]) > strong { grid-area: 2 / 2 !important; margin: 0 !important; align-self: start !important; font-size: 30px !important; line-height: 34px !important; }

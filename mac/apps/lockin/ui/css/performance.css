@@ -1,0 +1,46 @@
+/* Lockin performance layer (2026-12-07). Loaded last; applies to both skins.
+   Goal: the same look with far fewer full-screen filter passes per frame. */
+
+/* 1. Glass only where it shows: top-level panels over a wallpaper.
+      No glass over a plain background (nothing to blur), none on nested
+      elements (each nested layer re-blurs the whole region again), and no
+      extra saturate() pass. */
+.app-shell *, .app-shell *::before, .app-shell *::after {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.app-shell.has-wallpaper :is(.metric-card, .data-panel, .settings-section, .day-panel, .calendar-main,
+  .about-hero, .modal-sheet, .toast, .goal-menu, .context-menu, .lockin-focus-panel,
+  .lockin-preset-panel, .lockin-player-panel, .lockin-playlist-panel, .volume-hud) {
+  -webkit-backdrop-filter: blur(var(--widget-blur-current)) !important;
+  backdrop-filter: blur(var(--widget-blur-current)) !important;
+}
+.app-shell.has-wallpaper :is(.metric-card, .data-panel, .settings-section, .day-panel, .calendar-main,
+  .about-hero, .lockin-focus-panel, .lockin-preset-panel, .lockin-player-panel, .lockin-playlist-panel)
+  :is(.metric-card, .data-panel, .settings-section, .day-panel, .calendar-main, .about-hero,
+  .lockin-focus-panel, .lockin-preset-panel, .lockin-player-panel, .lockin-playlist-panel) {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* 2. Wallpaper: no full-screen filter pass for blur under 2 px (invisible) and no saturate pass. */
+.app-wallpaper { filter: blur(var(--wallpaper-blur, 14px)); }
+html.lk-wall-sharp .app-wallpaper { filter: none; }
+
+/* 3. Cards no longer lift on hover: moving a glass card re-blurs it every frame. */
+.app-shell.has-wallpaper .metric-card:hover { transform: none; }
+
+/* 4. Off-screen rows skip layout/paint until scrolled to. */
+.app-row, .record-list > *, .lockin-track-row { content-visibility: auto; contain-intrinsic-size: auto 52px; }
+
+/* 5. Page entry animations must not stay "on" (2026-12-10). The bundle runs
+      workspace-slide-in with fill-mode both, so after it ends the page keeps an
+      active opacity animation; that makes the page a backdrop root and every
+      panel's backdrop-filter saw nothing behind the page (panels tinted, never
+      blurred). backwards = same start, released when it ends (end state = normal). */
+.app-shell .workspace-view, .app-shell .workspace-view.blur-in { animation-fill-mode: backwards !important; }
+
+/* 6. No visible scrollbars anywhere (2026-12-10): lists and windows still scroll
+   with the trackpad / wheel, the bar itself is never drawn. */
+html, body, * { scrollbar-width: none !important; }
+::-webkit-scrollbar, *::-webkit-scrollbar { width: 0 !important; height: 0 !important; display: none !important; background: transparent !important; }

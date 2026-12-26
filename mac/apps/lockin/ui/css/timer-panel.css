@@ -1,0 +1,108 @@
+/* Tools › Timer panel (see js/features/timer-panel.js). Repeated classes beat the grid and theme rules.
+   data-lk-shape (wide | tall) and data-lk-short are set from the panel's size; the clock size
+   comes from container units of the panel (container "lktimer"). */
+.lockin-layout[data-lk-presets-in] > .lockin-preset-panel { display: none !important; }
+@media (min-width: 1180px) {
+  .lk-studio .lockin-layout[data-lk-presets-in][data-lk-presets-in] { grid-template-areas: "focus player" "focus playlist" !important; }
+}
+
+html .app-shell .lockin-layout[data-lk-presets-in] > .lockin-focus-panel.lockin-focus-panel.lockin-focus-panel {
+  container: lktimer / size;
+  overflow: hidden !important;
+  min-height: 300px;
+  align-self: stretch !important; height: auto !important;
+  padding: 18px !important;
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  grid-template-rows: auto minmax(0, 1fr) auto auto !important;
+  grid-template-areas: "title" "clock" "actions" "presets" !important;
+  justify-items: center !important; align-items: center !important;
+  gap: 12px !important;
+}
+html .app-shell [data-lk-grid][data-lk-grid][data-lk-grid] > .lockin-focus-panel[data-lk-cell][data-lk-cell] { overflow: hidden !important; min-height: 0 !important; }
+
+.lockin-layout[data-lk-presets-in] .lockin-focus-panel > * { min-width: 0; }
+.lockin-layout[data-lk-presets-in] .lockin-focus-panel .lockin-timer-shell { display: contents !important; }
+.lockin-layout[data-lk-presets-in] .lockin-focus-panel .lockin-focus-copy { grid-area: title; margin: 0 !important; }
+.lockin-layout[data-lk-presets-in] .lockin-focus-panel .lockin-timer-ring { grid-area: clock; }
+.lockin-layout[data-lk-presets-in] .lockin-focus-panel .lockin-action-row { grid-area: actions; margin: 0 !important; flex-wrap: nowrap !important; }
+.lockin-layout[data-lk-presets-in] .lockin-focus-panel .lk-timer-presets {
+  grid-area: presets;
+  display: flex !important; flex-wrap: wrap; justify-content: center; gap: 8px !important;
+  width: 100%; margin: 0 !important; padding: 0 !important;
+}
+.lockin-layout[data-lk-presets-in] .lockin-focus-panel .lk-timer-presets .lockin-preset-item { flex: 0 0 auto; width: auto !important; min-width: 0 !important; padding: 0 !important; background: none !important; border: 0 !important; }
+/* compact pills so all presets sit on one line */
+.lockin-layout[data-lk-presets-in] .lockin-focus-panel .lk-timer-presets :is(.lockin-preset-button, .preset-add-button).lk-x,
+.lk-studio .lockin-layout[data-lk-presets-in] .lockin-focus-panel .lk-timer-presets :is(.lockin-preset-button, .preset-add-button) {
+  height: 30px !important; min-height: 0 !important; min-width: 0 !important; width: auto !important;
+  padding: 0 11px !important; border-radius: 999px !important;
+  font: 600 12px/1 var(--st-body, inherit) !important;
+  display: inline-flex !important; align-items: center !important; justify-content: center !important;
+}
+.lk-studio .lockin-layout[data-lk-presets-in] .lockin-focus-panel .lk-timer-presets .preset-add-button { width: 30px !important; padding: 0 !important; }
+.lk-studio .lockin-layout[data-lk-presets-in] .lockin-focus-panel .lk-timer-presets .preset-add-button svg { width: 14px; height: 14px; }
+.lockin-layout[data-lk-presets-in] .lockin-focus-panel[data-lk-short] .lockin-focus-copy { display: none !important; }
+
+/* clock size from the panel: tall = what's left after title, buttons, presets (~150 px) */
+@container lktimer (min-width: 1px) {
+  .lockin-timer-ring.lockin-timer-ring {
+    --ring: max(110px, min(100cqw - 36px, 100cqh - 186px, 440px));
+    width: var(--ring) !important; height: var(--ring) !important; max-width: none !important; aspect-ratio: 1;
+  }
+  .lockin-timer-ring .lockin-timer-core.lockin-timer-core { padding: calc(var(--ring) * .06) !important; }
+  .lockin-timer-core .timer-stepper.timer-stepper { width: calc(var(--ring) * .84) !important; gap: calc(var(--ring) * .012) !important; }
+  .lockin-timer-core .timer-stepper .timer-stepper-unit strong.timer-stepper-number.timer-stepper-number { font-size: calc(var(--ring) * .15) !important; padding: 4px calc(var(--ring) * .02) !important; min-width: 2.2ch !important; }
+  .lockin-timer-core .timer-stepper .timer-stepper-separator.timer-stepper-separator { font-size: calc(var(--ring) * .1) !important; }
+  .lockin-timer-core.lockin-timer-core > strong { font-size: calc(var(--ring) * .17) !important; }
+  .lockin-timer-core.lockin-timer-core > strong.with-hours { font-size: calc(var(--ring) * .14) !important; }
+  .lockin-timer-core.lockin-timer-core > strong.compact { font-size: calc(var(--ring) * .12) !important; }
+}
+
+/* wide panel: title, buttons and presets on the left, clock on the right */
+html .app-shell .lockin-layout[data-lk-presets-in] > .lockin-focus-panel.lockin-focus-panel.lockin-focus-panel[data-lk-shape="wide"] {
+  grid-template-columns: minmax(0, 1fr) auto !important;
+  grid-template-rows: 1fr auto auto auto 1fr !important;
+  grid-template-areas: ". clock" "title clock" "actions clock" "presets clock" ". clock" !important;
+  justify-items: start !important;
+  column-gap: 28px !important; row-gap: 14px !important;
+}
+@container lktimer (min-aspect-ratio: 133/100) {
+  .lockin-timer-ring.lockin-timer-ring { --ring: max(110px, min(100cqh - 36px, 60cqw, 460px)); }
+}
+.lockin-layout[data-lk-presets-in] .lockin-focus-panel[data-lk-shape="wide"] .lockin-action-row {
+  flex-direction: column !important; align-items: stretch !important; width: 100%; max-width: 240px;
+}
+.lockin-layout[data-lk-presets-in] .lockin-focus-panel[data-lk-shape="wide"] .lockin-action-row > button { width: 100% !important; justify-content: center !important; margin: 0 !important; }
+.lockin-layout[data-lk-presets-in] .lockin-focus-panel[data-lk-shape="wide"] .lk-timer-presets { justify-content: flex-start !important; max-width: 300px; }
+
+/* short panel (< 260 px): no title, Start / Reset side by side */
+.lockin-layout[data-lk-presets-in] .lockin-focus-panel[data-lk-shape="wide"][data-lk-short] .lockin-action-row { flex-direction: row !important; }
+.lockin-layout[data-lk-presets-in] .lockin-focus-panel[data-lk-shape="wide"][data-lk-short] .lockin-action-row > button { width: auto !important; flex: 1 1 0; }
+
+/* preset remove ×: a small round badge on the pill's top-right corner, on hover (not a box under it) */
+.lockin-layout[data-lk-presets-in] .lockin-focus-panel .lk-timer-presets .lockin-preset-item { position: relative !important; overflow: visible !important; box-shadow: none !important; }
+html .app-shell .lockin-layout[data-lk-presets-in] .lockin-focus-panel .lk-timer-presets .lockin-preset-item .lockin-preset-remove {
+  position: absolute !important; top: -6px; right: -6px; z-index: 2;
+  width: 18px !important; height: 18px !important; min-height: 0 !important; padding: 0 !important; margin: 0 !important;
+  display: grid !important; place-items: center !important;
+  border-radius: 50% !important; border: 1px solid var(--st-line-2, rgba(255,255,255,.14)) !important;
+  background: var(--st-item-top, #26262d) !important; color: var(--st-muted, #9a9aa5) !important;
+  opacity: 0; transform: scale(.6) !important; pointer-events: none;
+  transition: opacity .14s ease, transform .16s cubic-bezier(.2,.8,.2,1), color .14s, background .14s !important;
+  transition-delay: 0s !important;
+}
+html .app-shell .lockin-layout[data-lk-presets-in] .lockin-focus-panel .lk-timer-presets .lockin-preset-item:hover .lockin-preset-remove {
+  opacity: 1; transform: scale(1) !important; pointer-events: auto; transition-delay: .35s !important;
+}
+html .app-shell .lockin-layout[data-lk-presets-in] .lockin-focus-panel .lk-timer-presets .lockin-preset-item .lockin-preset-remove:hover { color: #ffb3a7 !important; background: #3a2024 !important; }
+.lockin-layout[data-lk-presets-in] .lockin-focus-panel .lk-timer-presets .lockin-preset-remove svg { width: 10px !important; height: 10px !important; }
+/* the + (add preset) is also a .lockin-preset-item: give it back the pill look */
+html .app-shell .lockin-layout[data-lk-presets-in] .lockin-focus-panel .lk-timer-presets .lockin-preset-item.preset-add-button {
+  width: 30px !important; height: 30px !important; padding: 0 !important;
+  border-radius: 50% !important;
+  background: var(--st-item, #1b1b20) !important; border: 1px solid var(--st-line-2, rgba(255,255,255,.12)) !important;
+  color: var(--st-muted, #9a9aa5) !important;
+  display: grid !important; place-items: center !important;
+}
+html .app-shell .lockin-layout[data-lk-presets-in] .lockin-focus-panel .lk-timer-presets .lockin-preset-item.preset-add-button:hover { background: var(--st-item-hi, #24242b) !important; color: var(--st-text, #ececf1) !important; }

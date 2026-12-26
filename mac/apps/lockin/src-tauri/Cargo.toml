@@ -1,0 +1,36 @@
+[package]
+name = "lockin"
+version = "4.1.0"
+description = "Lockin: goals, tasks, focus music and lock-in mode, rebuilt in Rust"
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "lockin_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon", "macos-private-api", "protocol-asset", "image-png"] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-autostart = "2"
+tauri-plugin-notification = "2"
+tauri-plugin-single-instance = "2"
+tokio = { version = "1", features = ["rt", "time", "sync", "macros"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+base64 = "0.22"
+rodio = { version = "0.21", default-features = false, features = ["playback", "symphonia-all"] }
+symphonia = { version = "0.5.4", default-features = false }
+lockin-core = { path = "../../../crates/lockin-core" }
+lockin-data = { path = "../../../crates/lockin-data" }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-web-kit = { version = "0.3", default-features = false, features = ["std", "objc2-app-kit", "WKWebView", "WKWebViewConfiguration"] }

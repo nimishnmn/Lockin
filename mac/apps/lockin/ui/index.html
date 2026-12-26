@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>lockin'</title>
+
+    <!-- Core: shared DOM watcher, then the bridge (window.lockin ⇄ Rust). -->
+    <script src="./js/core/dom-watch.js"></script>
+    <script src="./js/bridge.js"></script>
+    <script src="./js/features/no-native-menu.js"></script>
+    <script src="./js/features/timer-panel.js"></script>
+
+    <!-- Features layered on top of the React app (see ui/README.md). -->
+    <script src="./js/features/native-audio.js"></script>
+    <script src="./js/features/music-engine.js"></script>
+    <script src="./js/features/viz-cava.js"></script>
+    <script src="./js/features/trap-controls.js"></script>
+    <script src="./js/features/calendar.js"></script>
+    <script src="./js/features/menus.js"></script>
+    <script src="./js/features/dynamic-panels.js"></script>
+    <script src="./js/features/settings-panels.js"></script>
+    <script src="./js/features/youtube-import.js"></script>
+    <script src="./js/features/song-media.js"></script>
+    <script src="./js/features/wallpaper-sound.js"></script>
+    <script src="./js/features/gui-scale.js"></script>
+    <script src="./js/features/glass-ui.js"></script>
+    <script src="./js/features/auto-backup.js"></script>
+    <script src="./js/features/title-marquee.js"></script>
+
+    <!-- The original React app (prebuilt bundle, patched in place). -->
+    <script type="module" src="./assets/index-DOaOTbA2.js"></script>
+    <link rel="stylesheet" href="./assets/index-DOVKpJoP.css">
+
+    <link rel="stylesheet" href="./css/motion.css">
+    <link rel="stylesheet" href="./css/theme-studio.css">
+    <link rel="stylesheet" href="./css/performance.css">
+    <link rel="stylesheet" href="./css/text-motion.css">
+    <link rel="stylesheet" href="./css/dynamic-panels.css">
+    <link rel="stylesheet" href="./css/timer-panel.css">
+    <link rel="stylesheet" href="./css/settings-panels.css">
+    <link rel="stylesheet" href="./css/calendar.css">
+    <link rel="stylesheet" href="./css/youtube-import.css">
+    <link rel="stylesheet" href="./css/song-media.css">
+    <link rel="stylesheet" href="./css/auto-backup.css">
+    <link rel="stylesheet" href="css/tasks.css" />
+    <link rel="stylesheet" href="./css/theme-glass.css">
+    <link rel="stylesheet" href="./css/title-marquee.css" />
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>

@@ -1,0 +1,110 @@
+/* lockin' calendar: Month / Week modes, month or week strip, row slide.
+ * Rows of days slide left or right one after another (55 ms per row) on a
+ * baked spring curve when you move between months or weeks; the old rows
+ * slide out the other way at the same time.
+ */
+.calendar-main { display: flex !important; flex-direction: column; }
+.calendar-toolbar { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; }
+.calendar-actions { align-items: center; }
+.lk-cal-toggle { flex: 0 0 auto; }
+.lk-cal-range {
+  align-self: flex-end; padding-bottom: 5px;
+  font: 500 12px/16px var(--st-mono, ui-monospace, monospace); color: var(--st-muted, var(--muted));
+  white-space: nowrap;
+}
+
+/* strip: Jan … Dec, or Week 1 … Week 52 */
+.lk-cal-stripbar { display: flex; align-items: center; gap: 6px; margin: 14px 0 12px; min-width: 0; }
+.lk-cal-arrow {
+  flex: 0 0 auto; width: 30px; height: 30px; display: grid; place-items: center; padding: 0;
+  border-radius: 999px; border: 1px solid var(--st-line, var(--line)); background: var(--st-item, var(--surface-2));
+  color: var(--st-muted, var(--muted)); cursor: pointer;
+  transition: background-color .15s, color .15s, transform .12s;
+}
+.lk-cal-arrow:hover { color: var(--st-text, var(--text)); background: var(--st-item-hi, var(--surface-3)); }
+.lk-cal-arrow:active { transform: scale(.92); }
+.lk-cal-strip {
+  flex: 1 1 auto; min-width: 0; display: flex; gap: 4px; overflow-x: auto; overflow-y: hidden;
+  scrollbar-width: none; padding: 2px;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 18px, #000 calc(100% - 18px), transparent);
+          mask-image: linear-gradient(90deg, transparent, #000 18px, #000 calc(100% - 18px), transparent);
+}
+.lk-cal-strip::-webkit-scrollbar { display: none; }
+.lk-cal-strip-month { justify-content: space-between; }
+.lk-cal-chip {
+  flex: 0 0 auto; height: 28px; padding: 0 12px; border-radius: 999px; border: 1px solid transparent;
+  background: none; color: var(--st-muted, var(--muted)); cursor: pointer; white-space: nowrap;
+  font: 600 12px/16px var(--st-body, inherit);
+  transition: background-color .18s, color .18s, border-color .18s;
+}
+.lk-cal-strip-month .lk-cal-chip { flex: 1 1 0; min-width: 44px; padding: 0 6px; }
+.lk-cal-chip:hover { color: var(--st-text, var(--text)); background: var(--st-item, var(--surface-2)); }
+.lk-cal-chip.active {
+  color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+/* the stage holds the live grid and the outgoing (ghost) grid on top of each other */
+.lk-cal-stage { position: relative; flex: 1 1 auto; min-height: 0; overflow: clip; overflow-clip-margin: 6px; }
+.lk-cal-ghost { position: absolute; inset: 0 0 auto 0; pointer-events: none; }
+.lk-cal-ghost > .weekday { visibility: hidden; }
+
+/* week view: one tall row with the day's tasks listed */
+.lk-cal-week > .calendar-day { min-height: clamp(300px, 52vh, 620px) !important; grid-template-rows: auto auto minmax(0, 1fr) !important; }
+.lk-cal-tasks { display: grid; align-content: start; gap: 5px; min-height: 0; overflow: hidden; width: 100%; justify-self: stretch; }
+.lk-cal-week > .calendar-day > * { justify-self: stretch; min-width: 0; }
+.lk-cal-task {
+  display: grid; grid-template-columns: 6px minmax(0, 1fr); align-items: center; gap: 7px;
+  padding: 5px 7px; border-radius: 7px; background: color-mix(in srgb, var(--text, #fff) 4%, transparent);
+  font: 500 11.5px/15px var(--st-body, inherit); color: var(--st-text, var(--text));
+}
+.lk-cal-task i { width: 6px; height: 6px; border-radius: 50%; }
+.lk-cal-task { align-items: start; }
+.lk-cal-task i { margin-top: 5px; }
+.lk-cal-task span { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.lk-cal-task.done span { text-decoration: line-through; color: var(--st-muted, var(--muted)); }
+.lk-cal-more { padding: 2px 7px; font: 500 11px/14px var(--st-mono, monospace); color: var(--st-muted, var(--muted)); }
+
+/* row slide: each row of days enters one after another */
+.lk-cal-grid > .calendar-day { --lk-cal-d: calc(110ms + var(--row, 0) * 55ms); }
+.lk-cal-ghost > .calendar-day { --lk-cal-d: calc(var(--row, 0) * 35ms); }
+.lk-in-next > .calendar-day { animation: lk-cal-in-next .62s var(--lk-spring-glide, cubic-bezier(.2, .9, .25, 1)) var(--lk-cal-d) both; }
+.lk-in-prev > .calendar-day { animation: lk-cal-in-prev .62s var(--lk-spring-glide, cubic-bezier(.2, .9, .25, 1)) var(--lk-cal-d) both; }
+.lk-in-fade > .calendar-day { animation: lk-cal-fade .3s ease-out var(--lk-cal-d) both; }
+.lk-out-next > .calendar-day { animation: lk-cal-out-next .32s cubic-bezier(.4, 0, .7, .2) var(--lk-cal-d) both; }
+.lk-out-prev > .calendar-day { animation: lk-cal-out-prev .32s cubic-bezier(.4, 0, .7, .2) var(--lk-cal-d) both; }
+.lk-out-fade > .calendar-day { animation: lk-cal-fade .2s ease-in reverse both; }
+@keyframes lk-cal-in-next { from { transform: translateX(72px); opacity: 0; } 40% { opacity: 1; } to { transform: none; opacity: 1; } }
+@keyframes lk-cal-in-prev { from { transform: translateX(-72px); opacity: 0; } 40% { opacity: 1; } to { transform: none; opacity: 1; } }
+@keyframes lk-cal-out-next { 70% { opacity: 0; } to { transform: translateX(-72px); opacity: 0; } }
+@keyframes lk-cal-out-prev { 70% { opacity: 0; } to { transform: translateX(72px); opacity: 0; } }
+@keyframes lk-cal-fade { from { opacity: 0; } to { opacity: 1; } }
+
+.lk-power-saver .lk-cal-grid > .calendar-day { animation: none !important; }
+.lk-power-saver .lk-cal-ghost { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .lk-cal-grid > .calendar-day { animation: none !important; }
+  .lk-cal-ghost { display: none; }
+}
+
+/* Today matches the Month / Week toggle */
+.calendar-actions > button { height: 34px; font: 600 12px/16px var(--st-body, inherit) !important; }
+
+/* ───────── themed dropdowns (js/features/menus.js): goal right-click menu look ───────── */
+.lk-select-menu {
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
+  max-width: 320px !important; transform-origin: top left;
+}
+.lk-select-menu::-webkit-scrollbar { display: none; }
+.lk-select-menu button { outline: none; }
+.lk-select-menu button:focus-visible, .lk-select-menu button:focus { background: var(--st-item-hi, var(--surface-2)); }
+.lk-select-menu button svg { color: var(--accent); opacity: 1 !important; }
+.lk-select-menu button.is-active { color: var(--text); }
+.lk-select-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lk-select-group {
+  padding: 6px 9px 4px; font: 600 10.5px/14px var(--st-body, Inter, sans-serif);
+  letter-spacing: .5px; text-transform: uppercase; color: var(--muted, #8b8b96);
+}
+.lk-select-menu.lk-select-out { animation: lk-menu-out .14s ease-in both !important; pointer-events: none; }
+@keyframes lk-menu-out { to { opacity: 0; transform: scale(.97); } }
+select.lk-select-open { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)) !important; }

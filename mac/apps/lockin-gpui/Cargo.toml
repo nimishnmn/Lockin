@@ -1,0 +1,28 @@
+[package]
+name = "lockin-gpui"
+version = "4.0.0"
+edition = "2024"
+license.workspace = true
+description = "Lockin on GPUI (Zed's GPU UI framework): native, GPU-drawn, menu-bar resident"
+
+[[bin]]
+name = "lockin-gpui"
+path = "src/main.rs"
+
+[dependencies]
+# runtime_shaders: compile the Metal shaders at launch (no Xcode Metal toolchain needed to build).
+gpui = { version = "0.2.2", default-features = false, features = ["font-kit", "runtime_shaders"] }
+lockin-core = { path = "../../crates/lockin-core" }
+lockin-data = { path = "../../crates/lockin-data" }
+serde_json = { version = "1", features = ["preserve_order"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+unicode-segmentation = "1"
+anyhow = "1"
+futures = { version = "0.3", default-features = false, features = ["std", "async-await"] }
+tray-icon = "0.21"
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSRunningApplication"] }
+objc2-foundation = "0.3"

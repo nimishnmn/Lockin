@@ -1,0 +1,16 @@
+[workspace]
+resolver = "2"
+members = ["crates/lockin-core", "crates/lockin-data", "apps/lockin/src-tauri", "apps/lockin-gpui"]
+
+[workspace.package]
+edition = "2021"
+license = "MIT"
+authors = ["Nimish Naman"]
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+# keep function names so panic.log backtraces say where a crash happened
+strip = "debuginfo"

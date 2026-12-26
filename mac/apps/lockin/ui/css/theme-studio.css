@@ -1,0 +1,812 @@
+/* ─────────────────────────────────────────────────────────────────────────
+   Lockin "Studio" UI (2026-12-07)
+   A theme layer over the original React UI: top command rail instead of the
+   sidebar, solid near-black surfaces, one green accent, Space Grotesk +
+   Plus Jakarta Sans + JetBrains Mono. Everything is scoped to html.lk-studio,
+   so the previous UI comes back with:  lockinUI('classic')  in the console
+   (or remove this stylesheet). Full copy of the old UI:
+   ../ui-backups/2026-12-07-before-redesign/
+   ───────────────────────────────────────────────────────────────────────── */
+
+@font-face { font-family: "Space Grotesk"; src: url("../fonts/SpaceGrotesk.woff2") format("woff2"); font-weight: 300 700; font-display: block; }
+@font-face { font-family: "Plus Jakarta Sans"; src: url("../fonts/PlusJakartaSans.ttf") format("truetype"); font-weight: 200 800; font-display: block; }
+@font-face { font-family: "JetBrains Mono"; src: url("../fonts/JetBrainsMono.woff2") format("woff2"); font-weight: 100 800; font-display: block; }
+
+html.lk-studio {
+  --st-bg: #0b0b0d;
+  --st-rail: #0e0e11;
+  --st-card: #131317;
+  --st-item: #18181d;
+  --st-item-hi: #1f1f26;
+  --st-item-top: #272730;
+  --st-line: #1e1e26;
+  --st-line-2: #2a2a34;
+  --st-text: #f4f4f6;
+  --st-muted: #8e8e9a;
+  --st-red: #f87171;
+  --st-amber: #f5b971;
+  --st-rail-h: 64px;
+  --st-r-sm: 6px;
+  --st-r: 10px;
+  --st-r-md: 14px;
+  --st-display: "Space Grotesk", "Plus Jakarta Sans", system-ui, sans-serif;
+  --st-body: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --st-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  --st-ease: cubic-bezier(.2, .8, .2, 1);
+  background: var(--st-bg);
+}
+
+/* ── tokens: the bundle reads these, so glass/wallpaper settings keep working ── */
+.lk-studio .app-shell {
+  --bg: var(--st-bg);
+  --surface: var(--st-card);
+  --surface-2: var(--st-item);
+  --surface-3: var(--st-item-hi);
+  --surface-4: var(--st-item-top);
+  --text: var(--st-text);
+  --muted: var(--st-muted);
+  --line: var(--st-line);
+  --border: var(--st-line-2);
+  --shadow: transparent;
+  --font-mono: var(--st-mono);
+  font-family: var(--st-body);
+  font-feature-settings: "tnum" 1;
+  grid-template-columns: minmax(0, 1fr) !important;
+  background: var(--st-bg);
+  -webkit-font-smoothing: antialiased;
+}
+.lk-studio .app-shell :is(button, input, select, textarea) { font-family: inherit; }
+.lk-studio .app-backdrop { background: var(--st-bg); }
+.lk-studio .app-shell:not(.has-wallpaper) .app-backdrop { background: var(--st-bg) !important; }
+.lk-studio .app-shell ::selection { background: var(--accent); color: #061a0b; }
+
+/* ───────────────────────────── top command rail ───────────────────────────── */
+/* The header (brand, mode switch, tracking) is the rail itself; the sidebar is
+   laid over it, transparent, holding the goal switcher, the nav pills and the
+   quick-add button. Empty rail space stays draggable through the header. */
+.lk-studio .topbar {
+  position: fixed !important;
+  inset: 0 0 auto 0;
+  height: var(--st-rail-h);
+  margin: 0 !important;
+  padding: 0 72px 0 24px !important; /* no traffic lights (hidden in Rust) */
+  z-index: 30;
+  display: flex !important;
+  align-items: center;
+  gap: 10px;
+  background: color-mix(in srgb, var(--st-rail) 96%, transparent);
+  border-bottom: 1px solid var(--st-line);
+  -webkit-app-region: drag;
+}
+.lk-studio .topbar-brand { flex: 0 0 auto; margin-right: auto; }
+.lk-studio .topbar-brand h1 {
+  font-family: var(--st-display) !important;
+  font-size: 20px !important;
+  line-height: 26px !important;
+  letter-spacing: -.4px !important;
+  font-weight: 700 !important;
+  margin: 0 !important;
+}
+.lk-studio .app-mode-toggle-wrapper { position: static !important; transform: none !important; margin: 0 !important; flex: 0 0 auto; }
+.lk-studio .app-mode-toggle {
+  display: inline-flex !important;
+  gap: 2px !important;
+  padding: 3px !important;
+  border-radius: 999px !important;
+  background: var(--st-card) !important;
+  border: 1px solid var(--st-line) !important;
+  box-shadow: none !important;
+}
+.lk-studio .app-mode-toggle::before, .lk-studio .app-mode-toggle::after { display: none !important; }
+.lk-studio .app-mode-toggle-option {
+  min-width: 0 !important;
+  height: 26px !important;
+  padding: 0 14px !important;
+  border-radius: 999px !important;
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  color: var(--st-muted) !important;
+  font: 600 11px/14px var(--st-body) !important;
+  letter-spacing: .2px;
+  box-shadow: none !important;
+  transition: background .18s var(--st-ease), color .18s, border-color .18s !important;
+}
+.lk-studio .app-mode-toggle-option:hover { color: var(--st-text) !important; }
+.lk-studio .app-mode-toggle-option.active {
+  background: color-mix(in srgb, var(--accent) 12%, #0b0f0c) !important;
+  border-color: var(--accent) !important;
+  color: var(--st-text) !important;
+}
+.lk-studio .topbar-meta { flex: 0 0 auto; gap: 8px !important; }
+.lk-studio .tracking-pill {
+  height: 32px;
+  padding: 0 12px !important;
+  gap: 8px !important;
+  border-radius: 999px !important;
+  background: var(--st-item) !important;
+  border: 1px solid var(--st-line-2) !important;
+  box-shadow: none !important;
+  font: 600 11px/14px var(--st-body) !important;
+  color: var(--st-text) !important;
+}
+.lk-studio .tracking-pill svg { display: none; }
+.lk-studio .tracking-pill::before {
+  content: ""; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.lk-studio .tracking-pill small { font: 500 11px/14px var(--st-mono) !important; color: var(--st-muted) !important; }
+
+/* sidebar → transparent layer on top of the rail */
+.lk-studio .sidebar {
+  position: fixed !important;
+  inset: 0 0 auto 0;
+  width: auto !important;
+  height: var(--st-rail-h);
+  padding: 0 !important;
+  margin: 0 !important;
+  z-index: 31;
+  display: block !important;
+  background: none !important;
+  border: 0 !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  box-shadow: none !important;
+  pointer-events: none;
+  -webkit-app-region: no-drag;
+}
+.lk-studio .sidebar > * { pointer-events: auto; }
+.lk-studio .goal-switcher { position: absolute !important; left: 124px; top: 14px; width: auto !important; margin: 0 !important; }
+.lk-studio .goal-button {
+  height: 36px !important;
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: 190px;
+  padding: 0 10px 0 6px !important;
+  gap: 8px !important;
+  border-radius: var(--st-r) !important;
+  background: var(--st-item) !important;
+  border: 1px solid var(--st-line-2) !important;
+  box-shadow: none !important;
+  transition: background .18s, border-color .18s !important;
+}
+.lk-studio .goal-button:hover { background: var(--st-item-hi) !important; }
+.lk-studio .goal-button strong { font: 600 12px/16px var(--st-body) !important; color: var(--st-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lk-studio .goal-glyph { width: 22px !important; height: 22px !important; border-radius: var(--st-r-sm) !important; flex: 0 0 22px; }
+.lk-studio .goal-glyph svg { width: 13px !important; height: 13px !important; }
+
+.lk-studio .nav-stack {
+  position: absolute !important;
+  top: 13px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center;
+  gap: 2px !important;
+  padding: 3px !important;
+  margin: 0 !important;
+  border-radius: 999px;
+  background: var(--st-card);
+  border: 1px solid var(--st-line);
+}
+.lk-studio .nav-stack button {
+  height: 30px !important;
+  min-height: 0 !important;
+  max-height: 30px;
+  width: auto !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+  padding: 0 12px !important;
+  gap: 6px !important;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px !important;
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  color: var(--st-muted) !important;
+  box-shadow: none !important;
+  font: 600 11.5px/14px var(--st-body) !important;
+  letter-spacing: .2px;
+  white-space: nowrap;
+  transition: color .16s, background .2s var(--st-ease), border-color .2s !important;
+}
+.lk-studio .nav-stack button::before, .lk-studio .nav-stack button::after { display: none !important; }
+.lk-studio .nav-stack button svg { width: 15px !important; height: 15px !important; flex: 0 0 15px; }
+.lk-studio .nav-stack button:hover { color: var(--st-text) !important; }
+.lk-studio .nav-stack button.active {
+  background: var(--st-item-hi) !important;
+  border-color: var(--st-line-2) !important;
+  color: var(--st-text) !important;
+}
+.lk-studio .nav-stack button.active svg { color: var(--accent); }
+/* Settings and About are icon pills, like the design */
+.lk-studio .nav-stack button:is([title="Settings"], [title="About"]) { padding: 0 9px !important; }
+.lk-studio .nav-stack button:is([title="Settings"], [title="About"]) span { display: none; }
+
+.lk-studio .new-task-button {
+  position: absolute !important;
+  right: 16px;
+  top: 14px;
+  left: auto !important;
+  bottom: auto !important;
+  width: 36px !important;
+  height: 36px !important;
+  margin: 0 !important;
+  border-radius: var(--st-r) !important;
+  background: var(--accent) !important;
+  color: #061a0b !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  transition: transform .14s var(--st-ease), filter .14s !important;
+}
+.lk-studio .new-task-button:hover { filter: brightness(1.08); }
+.lk-studio .new-task-button:active { transform: scale(.94); }
+.lk-studio .new-task-button svg { width: 18px !important; height: 18px !important; }
+
+/* goal dropdown: floats under the button */
+.lk-studio .goal-menu {
+  position: fixed !important;
+  top: 56px !important;
+  left: 124px !important;
+  width: 240px !important;
+  padding: 6px !important;
+  border-radius: var(--st-r-md) !important;
+  background: var(--st-item) !important;
+  border: 1px solid var(--st-line-2) !important;
+  box-shadow: 0 18px 50px #00000080 !important;
+  z-index: 60 !important;
+  animation: lk-st-pop .16s var(--st-ease) both;
+}
+.lk-studio .goal-menu button {
+  height: 34px; border-radius: 8px !important; gap: 10px;
+  font: 500 13px/18px var(--st-body) !important;
+}
+.lk-studio .goal-menu button:hover { background: var(--st-item-hi) !important; }
+.lk-studio .goal-menu .goal-dot { border-radius: var(--st-r-sm) !important; }
+@keyframes lk-st-pop { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
+
+/* narrower windows: labels collapse to icons, the active page keeps its label */
+@media (max-width: 1420px) {
+  .lk-studio .nav-stack button:not(.active) span { display: none; }
+  .lk-studio .nav-stack button:not(.active) { padding: 0 9px !important; }
+}
+@media (max-width: 1220px) {
+  .lk-studio .tracking-pill small { display: none; }
+  .lk-studio .goal-button { max-width: 130px; }
+}
+
+/* ───────────────────────────── workspace ───────────────────────────── */
+.lk-studio .workspace {
+  grid-column: 1 / -1;
+  max-height: 100vh;
+  /* content up to 1680 px wide (was 1280), with at least 3 % at the sides */
+  padding: calc(var(--st-rail-h) + 24px) max(24px, 3%, calc((100% - 1680px) / 2)) 28px !important;
+  scroll-padding-top: calc(var(--st-rail-h) + 16px);
+}
+.lk-studio .workspace.has-global-player { padding-bottom: 112px !important; }
+.lk-studio .workspace-container { max-width: none !important; }
+
+/* type */
+.lk-studio .workspace :is(h1, h2, h3) { font-family: var(--st-display); letter-spacing: -.3px; }
+.lk-studio .eyebrow,
+.lk-studio .workspace :is(.task-toolbar, .settings-header, .calendar-toolbar, .lockin-subheader) > div > small:first-child {
+  font: 500 11px/14px var(--st-mono) !important;
+  letter-spacing: .9px !important;
+  text-transform: uppercase;
+  color: var(--accent) !important;
+}
+.lk-studio .workspace :is(.task-toolbar, .settings-header) h1,
+.lk-studio .workspace :is(.task-toolbar, .settings-header, .calendar-toolbar) h2 {
+  font: 700 32px/36px var(--st-display) !important;
+  letter-spacing: -.75px !important;
+  color: var(--st-text);
+}
+
+/* cards */
+.lk-studio :is(.data-panel, .metric-card, .settings-section, .about-card, .about-hero, .calendar-main, .day-panel, .lockin-focus-panel, .lockin-preset-panel, .lockin-player-panel, .lockin-playlist-panel) {
+  border-radius: var(--st-r-md) !important;
+  border: 1px solid var(--st-line) !important;
+  box-shadow: none !important;
+}
+.lk-studio .app-shell:not(.has-wallpaper) :is(.data-panel, .metric-card, .settings-section, .about-card, .about-hero, .calendar-main, .day-panel) {
+  background: var(--st-card) !important;
+}
+.lk-studio :is(.data-panel, .settings-section, .about-card, .about-hero, .calendar-main, .day-panel) { padding: 22px 24px !important; }
+.lk-studio :is(.data-panel, .metric-card, .settings-section)::before,
+.lk-studio :is(.data-panel, .metric-card, .settings-section)::after { opacity: 0 !important; }
+.lk-studio .view-grid, .lk-studio .lockin-layout, .lk-studio .settings-grid, .lk-studio .about-grid, .lk-studio .calendar-layout { gap: 20px !important; }
+
+.lk-studio .panel-header h2, .lk-studio .panel-header h3, .lk-studio .settings-section h2, .lk-studio .settings-section h3 {
+  font: 600 15px/20px var(--st-display) !important;
+  letter-spacing: -.1px !important;
+  color: var(--st-text);
+}
+.lk-studio .panel-header svg, .lk-studio .settings-section > h2 svg { color: var(--accent); }
+
+/* metric cards */
+.lk-studio .metric-card { padding: 20px !important; gap: 14px !important; }
+.lk-studio .metric-icon { width: 36px !important; height: 36px !important; border-radius: var(--st-r) !important; border: 1px solid var(--st-line-2); }
+.lk-studio .metric-card span:not(.metric-icon), .lk-studio .metric-card small { font: 400 12px/16px var(--st-body) !important; color: var(--st-muted) !important; }
+.lk-studio .metric-card strong { font: 700 32px/36px var(--st-display) !important; letter-spacing: -.75px !important; font-variant-numeric: tabular-nums; }
+.lk-studio .metric-card.accent-card strong { font-size: 44px !important; line-height: 48px !important; letter-spacing: -1.4px !important; }
+
+/* inner items: rows, cards inside cards */
+.lk-studio :is(.record-row, .task-card, .lockin-track-row, .lockin-playlist-row, .calendar-stat, .calendar-selected-stat, .app-row, .shortcut-row, .switch-row, .lockin-track-card, .sidebar-playlist-item, .lockin-preset-item, .path-box, .wallpaper-row) {
+  border-radius: var(--st-r) !important;
+}
+.lk-studio :is(.record-row, .task-card, .lockin-track-card, .calendar-stat, .calendar-selected-stat, .switch-row, .lockin-playlist-row) {
+  background: var(--st-item) !important;
+  border: 1px solid var(--st-line-2) !important;
+  box-shadow: none !important;
+}
+.lk-studio .task-card { transition: background .16s, border-color .16s, transform .16s var(--st-ease) !important; }
+.lk-studio .task-card:hover { background: var(--st-item-hi) !important; }
+.lk-studio .calendar-selected-stat strong, .lk-studio .calendar-stat strong { font: 700 20px/26px var(--st-display) !important; }
+
+/* buttons */
+.lk-studio :is(.primary-action, .lockin-primary-action) {
+  border-radius: var(--st-r) !important;
+  background: var(--accent) !important;
+  color: #061a0b !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  font: 600 13px/18px var(--st-body) !important;
+  transition: filter .14s, transform .14s var(--st-ease) !important;
+}
+.lk-studio :is(.primary-action, .lockin-primary-action):hover { filter: brightness(1.07); }
+.lk-studio :is(.primary-action, .lockin-primary-action, .secondary-action, .preset-add-button):active { transform: scale(.97); }
+.lk-studio .secondary-action {
+  border-radius: var(--st-r) !important;
+  background: var(--st-item-hi) !important;
+  border: 1px solid var(--st-line-2) !important;
+  color: var(--st-text) !important;
+  box-shadow: none !important;
+  font: 600 12px/16px var(--st-body) !important;
+  transition: background .14s, transform .14s var(--st-ease) !important;
+}
+.lk-studio .secondary-action:hover { background: var(--st-item-top) !important; }
+.lk-studio .danger-action { border-radius: var(--st-r) !important; }
+
+/* segmented controls / pills */
+.lk-studio :is(.segmented-control, .task-segment-row, .theme-options, .appearance-mode-picker, .viz-option-row) { gap: 8px !important; }
+.lk-studio .task-segment-row > button,
+.lk-studio .theme-options button,
+.lk-studio .appearance-mode-picker button,
+.lk-studio .viz-option-btn,
+.lk-studio .lockin-loop-toggle button {
+  border-radius: 999px !important;
+  background: var(--st-item) !important;
+  border: 1px solid var(--st-line) !important;
+  color: var(--st-muted) !important;
+  font: 600 11.5px/14px var(--st-body) !important;
+  box-shadow: none !important;
+  transition: color .14s, background .16s, border-color .16s !important;
+}
+.lk-studio .task-segment-row > button:hover,
+.lk-studio .theme-options button:hover,
+.lk-studio .viz-option-btn:hover { color: var(--st-text) !important; }
+.lk-studio .task-segment-row > button.active,
+.lk-studio .theme-options button.active,
+.lk-studio .appearance-mode-picker button.active,
+.lk-studio .viz-option-btn.active,
+.lk-studio .lockin-loop-toggle button.active {
+  background: color-mix(in srgb, var(--accent) 11%, #0b0f0c) !important;
+  border-color: var(--accent) !important;
+  color: var(--st-text) !important;
+}
+.lk-studio .task-segment-row > button small,
+.lk-studio .task-segment-row > button span:last-child { font-family: var(--st-mono) !important; }
+.lk-studio .segmented-control { padding: 2px !important; border-radius: var(--st-r) !important; background: var(--st-item) !important; border: 1px solid var(--st-line) !important; }
+.lk-studio .segmented-control button { border-radius: var(--st-r-sm) !important; font: 600 11px/14px var(--st-body) !important; box-shadow: none !important; }
+.lk-studio .segmented-control button.active { background: var(--st-item-top) !important; color: var(--st-text) !important; }
+
+/* viz preset cards (Settings › Audio visualizer) */
+.lk-studio .viz-preset-btn {
+  border-radius: var(--st-r) !important;
+  background: var(--st-item) !important;
+  border: 1px solid var(--st-line-2) !important;
+  box-shadow: none !important;
+  transition: background .14s, border-color .16s !important;
+}
+.lk-studio .viz-preset-btn:hover { background: var(--st-item-hi) !important; }
+.lk-studio .viz-preset-btn.active { background: color-mix(in srgb, var(--accent) 10%, #0b0f0c) !important; border-color: var(--accent) !important; }
+
+/* inputs */
+.lk-studio :is(.text-input, .input-field, .playlist-search-input) ,
+.lk-studio .workspace input[type="text"],
+.lk-studio .workspace input[type="search"],
+.lk-studio .workspace input[type="number"],
+.lk-studio .workspace input[type="date"],
+.lk-studio .workspace input[type="time"],
+.lk-studio .workspace select,
+.lk-studio .workspace textarea,
+.lk-studio .modal-sheet :is(input:not([type="range"]):not([type="checkbox"]):not([type="color"]), select, textarea) {
+  border-radius: var(--st-r) !important;
+  background: var(--st-item) !important;
+  border: 1px solid var(--st-line-2) !important;
+  color: var(--st-text) !important;
+  font: 500 13px/18px var(--st-body) !important;
+  box-shadow: none !important;
+  transition: border-color .14s, box-shadow .14s !important;
+}
+.lk-studio .workspace :is(input, select, textarea):focus,
+.lk-studio .modal-sheet :is(input, select, textarea):focus {
+  outline: none !important;
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent) !important;
+}
+.lk-studio ::placeholder { color: var(--st-muted) !important; opacity: 1; }
+
+/* toggles */
+.lk-studio .toggle { border-radius: 999px !important; }
+
+/* ranges (seek, volume, sliders): thin track, accent fill, round thumb */
+.lk-studio input[type="range"] { accent-color: var(--accent); }
+.lk-studio .lockin-range { height: 6px !important; }
+.lk-studio .lockin-range::-webkit-slider-thumb { width: 12px !important; height: 12px !important; background: var(--st-text) !important; border: 0 !important; box-shadow: 0 1px 4px #0008 !important; }
+
+/* calendar */
+.lk-studio .calendar-day {
+  border-radius: var(--st-r) !important;
+  background: var(--st-item) !important;
+  border: 1px solid var(--st-line) !important;
+  box-shadow: none !important;
+  transition: background .14s, border-color .14s !important;
+}
+.lk-studio .calendar-day:hover { background: var(--st-item-hi) !important; }
+.lk-studio .calendar-day.selected,
+.lk-studio .calendar-day.today.selected {
+  background: color-mix(in srgb, var(--accent) 9%, #0b0f0c) !important;
+  border-color: var(--accent) !important;
+}
+.lk-studio .calendar-day.today:not(.selected) { border-color: color-mix(in srgb, var(--accent) 45%, var(--st-line)) !important; }
+.lk-studio .calendar-day-number { font: 500 11px/14px var(--st-mono) !important; }
+.lk-studio .calendar-day.selected .calendar-day-number { color: var(--accent) !important; font-weight: 700 !important; }
+.lk-studio .calendar-day-stats { font-family: var(--st-mono) !important; }
+.lk-studio .calendar-day-header, .lk-studio .weekday { font: 500 11px/14px var(--st-mono) !important; letter-spacing: .6px; color: var(--st-muted) !important; }
+.lk-studio .calendar-heading-stepper strong,
+.lk-studio .calendar-toolbar h2 { font-family: var(--st-display) !important; }
+
+/* tasks */
+.lk-studio .task-card-copy strong { font: 600 13px/18px var(--st-body) !important; }
+.lk-studio .task-meta span, .lk-studio .task-meta small { font-family: var(--st-mono) !important; font-size: 11px !important; border-radius: 999px !important; }
+.lk-studio .check-button { border-radius: 50% !important; }
+
+/* empty states */
+.lk-studio :is(.empty-state, .compact-empty-state) {
+  border-radius: var(--st-r-md) !important;
+  border: 1px dashed var(--st-line-2) !important;
+  background: color-mix(in srgb, var(--st-card) 70%, transparent) !important;
+  color: var(--st-muted) !important;
+}
+.lk-studio :is(.empty-state, .compact-empty-state) strong { font: 600 15px/20px var(--st-display) !important; color: var(--st-text); }
+
+/* charts */
+.lk-studio .recharts-text, .lk-studio .recharts-cartesian-axis-tick-value { font-family: var(--st-mono) !important; font-size: 11px !important; fill: var(--st-muted) !important; }
+.lk-studio .recharts-cartesian-grid line { stroke: #232329 !important; }
+.lk-studio .chart-legend span, .lk-studio .app-legend-chip {
+  border-radius: 999px !important;
+  background: var(--st-item) !important;
+  border: 1px solid var(--st-line) !important;
+  font: 600 11px/14px var(--st-body) !important;
+}
+.lk-studio .chart-tooltip-card { border-radius: var(--st-r) !important; background: var(--st-item) !important; border: 1px solid var(--st-line-2) !important; box-shadow: 0 12px 30px #0009 !important; }
+.lk-studio .app-row-time, .lk-studio .record-row small, .lk-studio .tabular, .lk-studio .app-row small { font-family: var(--st-mono) !important; }
+
+/* timer */
+.lk-studio .timer-stepper-number { font-family: var(--st-display) !important; font-variant-numeric: tabular-nums; letter-spacing: -1.5px; }
+.lk-studio .lockin-timer-core { background: var(--st-item) !important; border: 1px solid var(--st-line-2) !important; box-shadow: none !important; }
+.lk-studio .lockin-preset-button, .lk-studio .preset-add-button {
+  border-radius: var(--st-r) !important;
+  background: var(--st-item) !important;
+  border: 1px solid var(--st-line-2) !important;
+  box-shadow: none !important;
+  font: 600 12px/16px var(--st-body) !important;
+  transition: background .14s, border-color .14s, transform .14s var(--st-ease) !important;
+}
+.lk-studio .lockin-preset-button:hover { background: var(--st-item-hi) !important; }
+.lk-studio .lockin-preset-button.active { background: color-mix(in srgb, var(--accent) 11%, #0b0f0c) !important; border-color: var(--accent) !important; }
+
+/* kbd-ish shortcut keys */
+.lk-studio .shortcut-row kbd, .lk-studio .shortcut-row code, .lk-studio .shortcut-row > span:first-child {
+  font: 500 11px/14px var(--st-mono) !important;
+  color: var(--accent) !important;
+  background: var(--st-item) !important;
+  border: 1px solid var(--st-line-2) !important;
+  border-radius: var(--st-r-sm) !important;
+}
+
+/* ─────────────────────── docked music strip (global player) ─────────────────────── */
+.lk-studio .global-transport-bar:not(.is-minimized) {
+  left: 50% !important;
+  right: auto !important;
+  bottom: 16px !important;
+  transform: translateX(-50%) !important;
+  width: min(1680px, calc(100vw - 48px), 94vw) !important; /* matches the workspace width */
+  min-height: 68px;
+  padding: 12px 18px 12px 16px !important;
+  border-radius: var(--st-r-md) !important;
+  background: var(--st-item) !important;
+  border: 1px solid var(--st-line-2) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  box-shadow: 0 18px 50px #00000070 !important;
+  gap: 18px !important;
+}
+.lk-studio .global-transport-bar .transport-left { min-width: 0; display: flex; align-items: center; gap: 12px; }
+.lk-studio .global-transport-bar .transport-left::before {
+  content: "";
+  flex: 0 0 40px; height: 40px; border-radius: var(--st-r);
+  background: var(--st-item-top) center / 18px no-repeat
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2384F59C' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M9 18V5l12-2v13'/><circle cx='6' cy='18' r='3'/><circle cx='18' cy='16' r='3'/></svg>");
+  border: 1px solid var(--st-line-2);
+}
+.lk-studio .global-transport-bar .lockin-transport-copy strong {
+  font: 600 13px/18px var(--st-body) !important;
+  text-shadow: none !important;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block;
+}
+.lk-studio .global-transport-bar .lockin-transport-copy::after {
+  content: "Focus audio";
+  display: block;
+  font: 500 11px/14px var(--st-mono);
+  color: var(--st-muted);
+}
+.lk-studio .transport-play-button {
+  width: 38px !important; height: 38px !important;
+  border-radius: 50% !important;
+  background: var(--accent) !important;
+  color: #061a0b !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  transition: transform .14s var(--st-ease), filter .14s !important;
+}
+.lk-studio .transport-play-button:hover { filter: brightness(1.08); }
+.lk-studio .transport-play-button:active { transform: scale(.92); }
+.lk-studio .lockin-transport-actions button:not(.transport-play-button) { color: var(--st-muted) !important; background: none !important; border: 0 !important; box-shadow: none !important; transition: color .14s !important; }
+.lk-studio .lockin-transport-actions button:not(.transport-play-button):hover { color: var(--st-text) !important; }
+.lk-studio .transport-progress span, .lk-studio .transport-right small, .lk-studio .lockin-transport-copy small { font: 500 11px/14px var(--st-mono) !important; color: var(--st-muted) !important; }
+.lk-studio .transport-right { gap: 10px !important; color: var(--st-muted); }
+.lk-studio .transport-right .transport-volume { width: 110px !important; }
+.lk-studio .transport-minimize-button, .lk-studio .transport-restore-button {
+  border-radius: var(--st-r-sm) !important; background: none !important; border: 0 !important; color: var(--st-muted) !important; box-shadow: none !important;
+}
+.lk-studio .global-transport-bar.is-minimized {
+  border-radius: 999px !important;
+  background: var(--st-item) !important;
+  border: 1px solid var(--st-line-2) !important;
+  box-shadow: 0 12px 34px #0007 !important;
+}
+/* minimized player pill: one row, everything on the same centre line, even padding,
+   width hugs the song title (up to 340 px), only title + time (no third "Focus audio" line) */
+.lk-studio .global-transport-bar.is-minimized {
+  display: flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+  height: 60px; min-height: 0 !important;
+  width: auto !important; max-width: min(340px, calc(100vw - 64px)) !important;
+  padding: 0 16px !important; /* 28 px round buttons 16 px in from a 60 px pill: concentric with its ends */
+}
+.lk-studio .global-transport-bar.is-minimized > .transport-restore-button {
+  flex: 0 0 28px; width: 28px !important; height: 28px !important; padding: 0 !important;
+  display: grid !important; place-items: center; border-radius: 50% !important;
+}
+.lk-studio .global-transport-bar.is-minimized > .transport-restore-button:hover { background: var(--st-item-hi) !important; color: var(--st-text) !important; }
+.lk-studio .global-transport-bar.is-minimized > .transport-play-button {
+  flex: 0 0 40px; width: 40px !important; height: 40px !important; padding: 0 !important; margin: 0 !important;
+  display: grid !important; place-items: center;
+}
+.lk-studio .global-transport-bar.is-minimized > .transport-play-button svg { display: block; width: 18px; height: 18px; }
+.lk-studio .global-transport-bar.is-minimized > .lockin-transport-copy {
+  flex: 1 1 auto; min-width: 0;
+  display: flex !important; flex-direction: column !important; justify-content: center !important; align-items: flex-start !important;
+  gap: 2px !important; margin: 0 !important;
+}
+.lk-studio .global-transport-bar.is-minimized > .lockin-transport-copy strong { max-width: 100%; }
+.lk-studio .global-transport-bar.is-minimized > .lockin-transport-copy::after { display: none; }
+.lk-studio .volume-hud, .lk-studio .transport-vol-hud { border-radius: var(--st-r) !important; background: var(--st-item-top) !important; border: 1px solid var(--st-line-2) !important; font-family: var(--st-mono) !important; }
+
+/* in-page player (Tools) */
+.lk-studio .lockin-transport-bar:not(.global-transport-bar) { border-radius: var(--st-r) !important; background: var(--st-item) !important; border: 1px solid var(--st-line-2) !important; box-shadow: none !important; }
+.lk-studio .lockin-volume-row { gap: 10px !important; }
+
+/* menus, modals, toasts */
+.lk-studio :is(.context-menu, .app-context-menu, .task-context-menu, .project-context-menu, .timed-lockin-menu) {
+  background: var(--st-item) !important;
+  border: 1px solid var(--st-line-2) !important;
+  box-shadow: 0 16px 44px #00000080 !important;
+}
+.lk-studio .modal-sheet {
+  border-radius: 18px !important;
+  background: var(--st-card) !important;
+  border: 1px solid var(--st-line-2) !important;
+  box-shadow: 0 30px 80px #000000a0 !important;
+}
+.lk-studio .modal-sheet h2, .lk-studio .modal-sheet h3 { font-family: var(--st-display) !important; letter-spacing: -.3px; }
+.lk-studio .modal-backdrop { background: #000000a6 !important; }
+.lk-studio .toast {
+  border-radius: var(--st-r-md) !important;
+  background: var(--st-item) !important;
+  border: 1px solid var(--st-line-2) !important;
+  box-shadow: 0 14px 40px #0009 !important;
+  font-family: var(--st-body) !important;
+}
+
+/* about */
+.lk-studio .about-hero h1, .lk-studio .about-hero h2 { font: 700 32px/36px var(--st-display) !important; letter-spacing: -.75px !important; }
+.lk-studio .about-link-button { border-radius: var(--st-r) !important; }
+
+/* wallpaper drop zone keeps its look but follows the new radii */
+.lk-studio .wallpaper-dropzone { border-radius: var(--st-r-md) !important; }
+
+/* scrollbars stay hidden like before */
+
+/* view change: a quick, small rise (respects reduced motion via css/motion.css) */
+.lk-studio .workspace-view.blur-in { animation-duration: .28s !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  .lk-studio .goal-menu { animation: none; }
+}
+
+/* ── second pass ── */
+.lk-studio .app-shell:not(.has-wallpaper) .app-backdrop::before,
+.lk-studio .app-shell:not(.has-wallpaper) .app-backdrop::after { opacity: 0 !important; }
+.lk-studio .global-transport-bar .lockin-transport-copy { display: flex !important; flex-direction: column; min-width: 0; gap: 1px; }
+.lk-studio .global-transport-bar .transport-left { flex: 0 1 320px; }
+
+/* buttons inside panel headers ("New task", "New playlist", "Add music") */
+.lk-studio .panel-header > button,
+.lk-studio .panel-header .pill-button,
+.lk-studio .lockin-track-actions button {
+  height: 32px; padding: 0 12px !important; gap: 6px !important;
+  border-radius: var(--st-r) !important;
+  background: var(--st-item-hi) !important;
+  border: 1px solid var(--st-line-2) !important;
+  color: var(--st-text) !important;
+  font: 600 11.5px/14px var(--st-body) !important;
+  box-shadow: none !important;
+  transition: background .14s, transform .14s var(--st-ease) !important;
+}
+.lk-studio .panel-header > button:hover, .lk-studio .lockin-track-actions button:hover { background: var(--st-item-top) !important; }
+.lk-studio .panel-header > button:active, .lk-studio .lockin-track-actions button:active { transform: scale(.97); }
+.lk-studio .panel-header > button svg, .lk-studio .lockin-track-actions button svg { color: var(--accent); }
+.lk-studio .mode-toggle { padding: 2px !important; gap: 2px !important; border-radius: var(--st-r) !important; background: var(--st-item) !important; border: 1px solid var(--st-line) !important; }
+.lk-studio .mode-toggle button { border-radius: var(--st-r-sm) !important; font: 600 11px/14px var(--st-body) !important; color: var(--st-muted) !important; background: none !important; box-shadow: none !important; }
+.lk-studio .mode-toggle button.active { background: var(--st-item-top) !important; color: var(--st-text) !important; }
+.lk-studio .range-select-shell select { height: 34px; font: 600 12px/16px var(--st-body) !important; }
+/* Pulse chart toolbar (2026-12-10): one 34 px row. Legend chips centred on the controls,
+   dropdowns sized to their text, the view switch the same height, one 8 px gap. */
+.lk-studio .pulse-toolbar { align-items: center !important; }
+.lk-studio .pulse-toolbar .chart-legend { align-items: center; }
+.lk-studio .pulse-controls { gap: 8px !important; align-items: center !important; }
+.lk-studio .pulse-controls .range-select-label,
+.lk-studio .pulse-controls .range-select-shell { min-height: 34px !important; height: 34px; width: auto !important; min-width: 0 !important; flex: none !important; }
+.lk-studio .pulse-controls .range-select-shell select { height: 34px !important; min-height: 34px !important; width: auto !important; min-width: 0 !important; padding: 0 32px 0 12px !important; box-sizing: border-box; }
+.lk-studio .pulse-controls .pulse-top-apps-select select { min-width: 96px !important; }
+.lk-studio .pulse-controls .range-select-label:not(.pulse-top-apps-select) select { min-width: 132px !important; }
+.lk-studio .pulse-controls .mode-toggle { height: 34px !important; padding: 3px !important; gap: 2px !important; box-sizing: border-box; align-items: stretch !important; }
+.lk-studio .pulse-controls .mode-toggle button { height: auto !important; min-height: 0 !important; padding: 0 12px !important; display: inline-flex; align-items: center; justify-content: center; }
+
+/* playlist rows: the playing track is solid accent, like the design */
+.lk-studio :is(.lockin-track-row, .lockin-playlist-row) { transition: background .14s, border-color .14s !important; }
+.lk-studio .lockin-track-row.active {
+  background: var(--accent) !important;
+  border-color: var(--accent) !important;
+  color: #061a0b !important;
+  box-shadow: none !important;
+}
+.lk-studio .lockin-track-row.active :is(strong, span, svg, button) { color: #061a0b !important; }
+.lk-studio .lockin-track-row.active .lockin-track-badge { background: #061a0b1f !important; border-color: transparent !important; }
+.lk-studio .lockin-playlist-row.active { background: color-mix(in srgb, var(--accent) 10%, #0b0f0c) !important; border-color: var(--accent) !important; box-shadow: none !important; }
+.lk-studio .lockin-track-card { background: var(--st-item) !important; border: 1px solid var(--st-line-2) !important; box-shadow: none !important; }
+
+/* Tools: timer card on the left, music on the right */
+@media (min-width: 1180px) {
+  .lk-studio .lockin-layout {
+    display: grid !important;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr) !important;
+    grid-template-areas: "focus player" "preset playlist";
+    align-items: stretch;
+  }
+  .lk-studio .lockin-focus-panel { grid-area: focus; }
+  .lk-studio .lockin-preset-panel { grid-area: preset; }
+  .lk-studio .lockin-player-panel { grid-area: player; }
+  .lk-studio .lockin-playlist-panel { grid-area: playlist; }
+  .lk-studio .lockin-layout > * { grid-column: auto !important; margin: 0 !important; min-width: 0; }
+}
+.lk-studio .lockin-focus-copy h2 { font: 600 15px/20px var(--st-display) !important; }
+
+/* Locks: quick-block chips */
+.lk-studio .lk-quickblock, .lk-quickblock {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  padding: 0 16px; margin: -4px 0 16px;
+}
+.lk-quickblock > span { font: 500 11px/14px var(--st-mono, ui-monospace); letter-spacing: .8px; text-transform: uppercase; color: var(--muted); margin-right: 4px; }
+.lk-quickblock button {
+  display: inline-flex; align-items: center; gap: 8px;
+  height: 30px; padding: 0 12px; border-radius: 999px;
+  background: var(--surface-2); border: 1px solid var(--line); color: var(--text);
+  font-family: inherit; font-size: 12px; line-height: 16px; font-weight: 600; cursor: pointer;
+  transition: background .14s, border-color .14s, transform .14s;
+}
+.lk-quickblock button em { font-style: normal; font-family: var(--st-mono, ui-monospace); color: var(--accent); }
+.lk-quickblock button:hover { background: var(--surface-3); }
+.lk-quickblock button:active { transform: scale(.96); }
+.lk-quickblock button.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+
+.lk-studio :is(.task-layout, .lockin-layout, .settings-layout, .about-layout, .calendar-layout, .pulse-grid) { max-width: none !important; width: 100% !important; margin-left: 0 !important; margin-right: 0 !important; }
+.lk-studio .workspace-view-locks :is(.task-segment-row, .task-list) { padding: 0 !important; }
+.lk-studio .workspace-view-locks .lk-quickblock { padding: 0; }
+.lk-studio .global-transport-bar .lockin-transport-copy { align-items: flex-start; text-align: left; }
+
+/* music strip stays one row at every window size: title | controls + seek | volume */
+.lk-studio .global-transport-bar:not(.is-minimized) {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 1.5fr) minmax(0, 1fr) !important;
+  grid-template-rows: auto !important;
+  align-items: center !important;
+  height: auto !important;
+}
+.lk-studio .global-transport-bar:not(.is-minimized) > .transport-left { grid-column: 1; grid-row: 1; flex: none; width: auto !important; }
+.lk-studio .global-transport-bar:not(.is-minimized) > .transport-center { grid-column: 2; grid-row: 1; width: auto !important; min-width: 0; display: flex !important; flex-direction: column !important; align-items: stretch !important; gap: 4px !important; }
+.lk-studio .global-transport-bar:not(.is-minimized) > .transport-right { grid-column: 3; grid-row: 1; justify-self: end; width: auto !important; display: flex !important; align-items: center; padding-right: 22px; }
+.lk-studio .global-transport-bar:not(.is-minimized) > .transport-minimize-button { position: absolute !important; top: 8px; right: 8px; width: 22px; height: 22px; }
+.lk-studio .global-transport-bar .lockin-transport-actions { justify-content: center !important; gap: 14px !important; margin: 0 !important; }
+.lk-studio .global-transport-bar .transport-progress { display: flex !important; align-items: center; gap: 10px !important; width: 100% !important; }
+.lk-studio .global-transport-bar .transport-progress .transport-range { flex: 1; min-width: 0; width: auto !important; }
+.lk-studio .global-transport-bar .audio-viz-canvas { pointer-events: none; }
+@media (max-width: 1220px) {
+  .lk-studio .goal-button { max-width: 150px; }
+  .lk-studio .transport-right .transport-volume { width: 80px !important; }
+}
+
+/* ── third pass: nav glide, tighter Tools ── */
+.lk-studio .nav-stack.lk-has-glide button.active { background: transparent !important; border-color: transparent !important; }
+.lk-studio .nav-stack button { position: relative; z-index: 1; }
+.lk-studio .lk-nav-glide {
+  position: absolute; left: 0; top: 0; z-index: 0;
+  border-radius: 999px;
+  background: var(--st-item-hi);
+  border: 1px solid var(--st-line-2);
+  box-sizing: border-box;
+  pointer-events: none;
+  transition: transform .32s cubic-bezier(.2, .9, .25, 1), width .32s cubic-bezier(.2, .9, .25, 1), opacity .2s;
+  will-change: transform;
+}
+@media (prefers-reduced-motion: reduce) { .lk-studio .lk-nav-glide { transition: none; } }
+@media (min-width: 1180px) {
+  .lk-studio .lockin-layout { align-items: start !important; }
+  .lk-studio .lockin-preset-panel { padding: 16px !important; }
+  .lk-studio .lockin-preset-grid { display: flex !important; flex-wrap: wrap; justify-content: center; gap: 8px !important; }
+  .lk-studio .lockin-preset-button { min-height: 0 !important; height: 38px; padding: 0 16px !important; }
+  .lk-studio .preset-add-button { width: 38px !important; height: 38px !important; min-height: 0 !important; }
+}
+.lk-studio .nav-stack > .lk-nav-glide { animation: none !important; }
+.lk-studio .nav-stack > button:hover { transform: none !important; }
+.lk-studio .nav-stack > button:active { transform: scale(.95) !important; }
+
+/* ───────── switch rows + toggles (iOS-size switch, visible track) ───────── */
+.lk-studio .switch-row {
+  min-height: 44px; padding: 8px 10px 8px 14px !important; gap: 14px !important;
+  font: 500 13.5px/18px var(--st-body) !important; color: var(--st-text) !important;
+}
+.lk-studio .switch-row > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lk-studio .toggle, .lk-studio .app-shell.has-wallpaper .toggle, .app-shell.has-wallpaper .lk-studio .toggle {
+  flex: none; width: 36px !important; height: 22px !important; padding: 0 !important;
+  border-radius: 999px !important; border: 0 !important;
+  background: rgba(255, 255, 255, .14) !important;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06) !important;
+  transition: background-color .22s ease !important;
+}
+.lk-studio .toggle i {
+  top: 3px !important; left: 3px !important; width: 16px !important; height: 16px !important;
+  background: #f4f4f6 !important; box-shadow: 0 1px 3px rgba(0, 0, 0, .35) !important;
+  transition: transform .42s var(--lk-spring-glide, cubic-bezier(.2, .9, .25, 1)), width .18s ease !important;
+}
+/* .on must also beat the has-wallpaper rule above (4 classes), or "on" looked grey over a wallpaper */
+.lk-studio .toggle.on, .lk-studio .app-shell.has-wallpaper .toggle.on, .app-shell.has-wallpaper .lk-studio .toggle.on { background: var(--accent) !important; box-shadow: none !important; }
+.lk-studio .toggle.on i { transform: translateX(14px) !important; background: #fff !important; }
+.lk-studio .toggle:active i { width: 19px !important; }
+.lk-studio .toggle.on:active i { transform: translateX(11px) !important; }
+.lk-studio .toggle:hover:not(.on) { background: rgba(255, 255, 255, .2) !important; }

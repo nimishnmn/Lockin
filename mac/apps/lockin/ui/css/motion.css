@@ -1,0 +1,401 @@
+/*
+ * lockin' motion + compact menus (loaded after the original stylesheet).
+ * Short, smooth entrances and state transitions on every element.
+ * No bounce, no idle loops; prefers-reduced-motion turns it all off.
+ */
+:root {
+  --lk-ease: cubic-bezier(.16, 1, .3, 1);
+  --lk-ease-std: cubic-bezier(.2, .82, .2, 1);
+  --lk-fast: .14s;
+  --lk-med: .26s;
+}
+
+@keyframes lk-menu-in {
+  from { opacity: 0; transform: scale(.94) translateY(-4px); filter: blur(2px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+@keyframes lk-item-in {
+  from { opacity: 0; transform: translateX(-6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes lk-rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes lk-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes lk-drop {
+  from { opacity: 0; transform: translateY(-8px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes lk-pop {
+  from { opacity: 0; transform: scale(.9); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ───────── compact right-click menus ───────── */
+.context-menu,
+.project-context-menu,
+.app-context-menu,
+.task-context-menu {
+  width: max-content;
+  min-width: 148px;
+  max-width: 240px;
+  padding: 4px;
+  gap: 1px;
+  border-radius: 10px;
+  font-size: 13px;
+  box-shadow: 0 12px 32px var(--shadow), 0 0 0 .5px color-mix(in srgb, var(--text) 6%, transparent);
+  transform-origin: top left;
+  animation: var(--lk-fast) var(--lk-ease) both lk-menu-in;
+}
+.context-menu button {
+  min-height: 28px;
+  grid-template-columns: 16px 1fr;
+  gap: 9px;
+  padding: 0 12px 0 8px;
+  border-radius: 6px;
+  text-align: left;
+  justify-items: start;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  transition: background-color var(--lk-fast) ease, color var(--lk-fast) ease, transform var(--lk-fast) ease;
+  animation: .18s var(--lk-ease) both lk-item-in;
+}
+.context-menu button svg,
+.context-menu button svg:last-child {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  justify-self: center;
+  opacity: .78;
+  transition: opacity var(--lk-fast) ease, transform var(--lk-fast) ease;
+}
+.context-menu button:hover:not(:disabled) svg { opacity: 1; transform: translateX(1px); }
+.context-menu button:active:not(:disabled) { transform: scale(.98); }
+.context-menu button.danger { position: relative; margin-top: 5px; }
+.context-menu button.danger::before {
+  content: "";
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  top: -3px;
+  height: 1px;
+  background: var(--line);
+  pointer-events: none;
+}
+.context-menu button:nth-child(2) { animation-delay: .02s; }
+.context-menu button:nth-child(3) { animation-delay: .04s; }
+.context-menu button:nth-child(4) { animation-delay: .06s; }
+.context-menu button:nth-child(5) { animation-delay: .08s; }
+.context-menu button:nth-child(n+6) { animation-delay: .1s; }
+
+/* goal switcher dropdown items */
+.goal-menu button { transition: background-color var(--lk-fast) ease, transform var(--lk-fast) ease; animation: .2s var(--lk-ease) both lk-item-in; }
+.goal-menu button:nth-child(2) { animation-delay: .025s; }
+.goal-menu button:nth-child(3) { animation-delay: .05s; }
+.goal-menu button:nth-child(4) { animation-delay: .075s; }
+.goal-menu button:nth-child(5) { animation-delay: .1s; }
+.goal-menu button:nth-child(n+6) { animation-delay: .12s; }
+.goal-menu button:hover:not(:disabled) { transform: translateX(2px); }
+
+/* ───────── shell: sidebar, top bar ───────── */
+.sidebar > * { animation: .4s var(--lk-ease) both lk-fade; }
+.nav-stack > * {
+  animation: .34s var(--lk-ease) both lk-item-in;
+  transition: background-color var(--lk-med) var(--lk-ease-std), color var(--lk-med) ease, transform var(--lk-fast) ease, box-shadow var(--lk-med) ease;
+}
+.nav-stack > *:nth-child(1) { animation-delay: .03s; }
+.nav-stack > *:nth-child(2) { animation-delay: .06s; }
+.nav-stack > *:nth-child(3) { animation-delay: .09s; }
+.nav-stack > *:nth-child(4) { animation-delay: .12s; }
+.nav-stack > *:nth-child(5) { animation-delay: .15s; }
+.nav-stack > *:nth-child(6) { animation-delay: .18s; }
+.nav-stack > *:nth-child(n+7) { animation-delay: .21s; }
+.nav-stack > *:hover { transform: translateX(3px); }
+.nav-stack > *:active { transform: translateX(3px) scale(.98); }
+.nav-stack svg { transition: transform var(--lk-med) var(--lk-ease); }
+.nav-stack > *:hover svg { transform: scale(1.08); }
+
+.topbar-brand, .mode-toggle, .tracking-pill, .topbar-meta { animation: .42s var(--lk-ease) both lk-drop; }
+.mode-toggle { animation-delay: .05s; }
+.tracking-pill, .topbar-meta { animation-delay: .1s; }
+.app-mode-toggle-option { transition: background-color var(--lk-med) var(--lk-ease-std), color var(--lk-med) ease, box-shadow var(--lk-med) ease, transform var(--lk-fast) ease; }
+.app-mode-toggle-option:active { transform: scale(.97); }
+
+/* ───────── controls ───────── */
+button, .primary-action, .secondary-action, [role="button"] {
+  transition-property: background-color, border-color, color, box-shadow, opacity, transform, filter;
+  transition-duration: var(--lk-fast);
+  transition-timing-function: ease;
+}
+.primary-action:hover:not(:disabled), .secondary-action:hover:not(:disabled) { transform: translateY(-1px); }
+.primary-action:active:not(:disabled), .secondary-action:active:not(:disabled) { transform: translateY(0) scale(.97); }
+.primary-action:hover:not(:disabled) { filter: brightness(1.06); }
+
+input, textarea, select {
+  transition: border-color var(--lk-med) ease, box-shadow var(--lk-med) ease, background-color var(--lk-med) ease;
+}
+input:focus, textarea:focus, select:focus {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+input[type="range"]::-webkit-slider-thumb { transition: transform var(--lk-fast) ease; }
+input[type="range"]:active::-webkit-slider-thumb { transform: scale(1.18); }
+
+/* ───────── content ───────── */
+.metric-card { transition: transform var(--lk-med) var(--lk-ease), box-shadow var(--lk-med) ease, border-color var(--lk-med) ease; }
+.metric-card:hover { transform: translateY(-2px); }
+.metric-icon { animation: .5s var(--lk-ease) .12s both lk-pop; }
+.view-grid > *:nth-child(2), .settings-grid > *:nth-child(2), .about-grid > *:nth-child(2) { animation-delay: .04s; }
+.view-grid > *:nth-child(3), .settings-grid > *:nth-child(3), .about-grid > *:nth-child(3) { animation-delay: .08s; }
+.view-grid > *:nth-child(4), .settings-grid > *:nth-child(4), .about-grid > *:nth-child(4) { animation-delay: .12s; }
+.view-grid > *:nth-child(5), .settings-grid > *:nth-child(5), .about-grid > *:nth-child(5) { animation-delay: .16s; }
+.view-grid > *:nth-child(n+6), .settings-grid > *:nth-child(n+6), .about-grid > *:nth-child(n+6) { animation-delay: .2s; }
+
+.empty-state { animation: .45s var(--lk-ease) .08s both lk-rise; }
+.empty-state svg { animation: .5s var(--lk-ease) .16s both lk-pop; }
+
+.app-row, .lockin-track-row, .lockin-playlist-row, .lockin-preset-item, .record-list > * {
+  animation: .3s var(--lk-ease) both lk-rise;
+  transition: background-color var(--lk-fast) ease, transform var(--lk-fast) ease, box-shadow var(--lk-med) ease;
+}
+.app-row:nth-child(2), .lockin-track-row:nth-child(2), .lockin-playlist-row:nth-child(2) { animation-delay: .03s; }
+.app-row:nth-child(3), .lockin-track-row:nth-child(3), .lockin-playlist-row:nth-child(3) { animation-delay: .06s; }
+.app-row:nth-child(4), .lockin-track-row:nth-child(4), .lockin-playlist-row:nth-child(4) { animation-delay: .09s; }
+.app-row:nth-child(n+5), .lockin-track-row:nth-child(n+5), .lockin-playlist-row:nth-child(n+5) { animation-delay: .12s; }
+.app-row:active, .lockin-track-row:active, .lockin-playlist-row:active { transform: scale(.99); }
+
+.lockin-preset-button, .lockin-primary-action { transition: transform var(--lk-fast) ease, background-color var(--lk-med) ease, box-shadow var(--lk-med) ease; }
+.lockin-preset-button:active, .lockin-primary-action:active { transform: scale(.96); }
+.lockin-timer-core { animation: .55s var(--lk-ease) both lk-pop; }
+
+/* live wallpaper: never show WebKit's play overlay or controls */
+.app-wallpaper-video::-webkit-media-controls,
+.app-wallpaper-video::-webkit-media-controls-start-playback-button,
+.app-wallpaper-video::-webkit-media-controls-overlay-play-button,
+.app-wallpaper-video::-webkit-media-controls-panel { display: none !important; -webkit-appearance: none; opacity: 0 !important; }
+.app-wallpaper-video { pointer-events: none; animation: .9s ease both lk-fade; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .001s !important; animation-delay: 0s !important; transition-duration: .001s !important; }
+}
+
+/* ───────── Wallpaper drop zone (drag an image or video onto it) ───────── */
+.wallpaper-dropzone {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 210px;
+  margin: 6px 0 10px;
+  border-radius: 16px;
+  border: 1.5px dashed color-mix(in srgb, var(--text, #eef6f4) 22%, transparent);
+  background: color-mix(in srgb, var(--surface-2, #152231) 55%, transparent);
+  overflow: hidden;
+  cursor: pointer;
+  isolation: isolate;
+  transition: border-color .18s ease, background-color .18s ease, transform .18s ease, box-shadow .18s ease;
+}
+.wallpaper-dropzone:hover,
+.wallpaper-dropzone:focus-visible {
+  outline: none;
+  border-color: color-mix(in srgb, var(--accent, #42d392) 70%, transparent);
+  background: color-mix(in srgb, var(--accent, #42d392) 8%, var(--surface-2, #152231));
+}
+.wallpaper-dropzone:active { transform: scale(.995); }
+.wallpaper-dropzone-preview {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background-size: cover;
+  background-position: 50%;
+  opacity: .55;
+  transition: opacity .2s ease, transform .4s cubic-bezier(.2,.8,.2,1);
+}
+.wallpaper-dropzone-preview::-webkit-media-controls,
+.wallpaper-dropzone-preview::-webkit-media-controls-start-playback-button { display: none !important; -webkit-appearance: none; }
+.wallpaper-dropzone.has-wallpaper { border-style: solid; border-color: color-mix(in srgb, var(--text, #eef6f4) 12%, transparent); }
+.wallpaper-dropzone.has-wallpaper::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(180deg, rgba(5, 9, 14, .15), rgba(5, 9, 14, .62));
+}
+.wallpaper-dropzone:hover .wallpaper-dropzone-preview { opacity: .7; transform: scale(1.02); }
+.wallpaper-dropzone-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 18px;
+  text-align: center;
+  color: var(--text, #eef6f4);
+  pointer-events: none;
+  transition: transform .2s cubic-bezier(.2,.8,.2,1);
+}
+.wallpaper-dropzone-copy svg { opacity: .85; margin-bottom: 2px; transition: transform .25s cubic-bezier(.2,.8,.2,1); }
+.wallpaper-dropzone-title { font-size: 15px; font-weight: 650; text-shadow: 0 1px 10px rgba(0,0,0,.45); }
+.wallpaper-dropzone-copy small { font-size: 12px; color: color-mix(in srgb, var(--text, #eef6f4) 62%, transparent); }
+.wallpaper-dropzone-name {
+  margin-top: 4px;
+  max-width: 100%;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  background: rgba(0, 0, 0, .35);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* While a file is dragged over the window, every zone invites the drop. */
+.lk-dragging-media .wallpaper-dropzone {
+  border-color: color-mix(in srgb, var(--accent, #42d392) 55%, transparent);
+  animation: lk-drop-breathe 1.4s ease-in-out infinite;
+}
+.wallpaper-dropzone.is-over {
+  border-style: solid;
+  border-color: var(--accent, #42d392);
+  background: color-mix(in srgb, var(--accent, #42d392) 16%, var(--surface-2, #152231));
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent, #42d392) 22%, transparent);
+  transform: scale(1.01);
+  animation: none;
+}
+.wallpaper-dropzone.is-over .wallpaper-dropzone-copy svg { transform: translateY(-4px) scale(1.12); }
+.wallpaper-dropzone.is-busy { cursor: progress; }
+.wallpaper-dropzone[data-status]::after {
+  content: attr(data-status);
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: #06120c;
+  background: var(--accent, #42d392);
+  animation: lk-menu-in .18s ease-out;
+}
+.wallpaper-dropzone[data-status-kind="error"]::after { background: #ff7a6b; color: #1a0705; }
+.wallpaper-dropzone[data-status-kind="busy"]::after { background: rgba(0,0,0,.55); color: var(--text, #eef6f4); }
+.wallpaper-row-actions:empty { display: none; }
+@keyframes lk-drop-breathe { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent, #42d392) 14%, transparent); } }
+
+/* ───────── Focus view (F): only the live wallpaper + visualiser ───────── */
+.lk-focus body * { visibility: hidden !important; }
+.lk-focus .app-wallpaper,
+.lk-focus .app-wallpaper *,
+.lk-focus .audio-viz-canvas,
+.lk-focus .lk-viz2,
+.lk-focus .lk-focus-hint { visibility: visible !important; }
+.lk-focus .app-wallpaper { filter: none !important; }
+.lk-focus .app-shell { background: #000 !important; }
+.lk-focus.lk-focus-idle, .lk-focus.lk-focus-idle * { cursor: none !important; }
+.lk-focus-hint {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  z-index: 100000;
+  transform: translate(-50%, 8px);
+  padding: 8px 16px;
+  border-radius: 999px;
+  font: 600 13px/1.2 Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
+  color: #eef6f4;
+  background: rgba(8, 12, 18, .62);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 8px 30px rgba(0,0,0,.35);
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
+}
+.lk-focus-hint.show { animation: lk-focus-hint 2.8s cubic-bezier(.2,.8,.2,1) forwards; }
+@keyframes lk-focus-hint {
+  0% { opacity: 0; transform: translate(-50%, 8px); }
+  12%, 78% { opacity: 1; transform: translate(-50%, 0); }
+  100% { opacity: 0; transform: translate(-50%, 0); }
+}
+.lk-focus .app-wallpaper, .lk-focus .audio-viz-canvas { transition: filter .6s ease, opacity .6s ease; }
+
+@media (prefers-reduced-motion: reduce) {
+  .lk-dragging-media .wallpaper-dropzone { animation: none; }
+  .lk-focus-hint.show { animation: none; opacity: 1; transform: translate(-50%, 0); }
+}
+
+/* Wallpaper video is painted on a canvas (bridge: mirrorToCanvas); the <video>
+   stays as the decoder but is never seen, so WebKit's play button can't show. */
+.app-wallpaper-video.lk-video-source { opacity: 0.001 !important; animation: none !important; }
+.app-wallpaper-canvaswrap { overflow: hidden; animation: .9s ease both lk-fade; }
+.app-wallpaper-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.app-wallpaper-imgvideo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; }
+.app-wallpaper-canvaswrap.is-img-fallback .app-wallpaper-imgvideo { display: block; }
+.app-wallpaper-canvaswrap.is-img-fallback .app-wallpaper-canvas { visibility: hidden; }
+
+/* Scroll motion blur (bridge): only while scrolling, only on top-level panels. */
+.lk-mb { filter: blur(var(--lk-mb, 0px)); will-change: filter; }
+@media (prefers-reduced-motion: reduce) { .lk-mb { filter: none; } }
+
+/* ───────── Lock-in block screen (red, full window, like Lockin Lite) ───────── */
+.lk-block {
+  position: fixed;
+  inset: 0;
+  z-index: 200000;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 32px;
+  background: color-mix(in srgb, #ff3b30 16%, #050505);
+  color: #fff;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.lk-block::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(60% 50% at 50% 42%, rgba(255, 59, 48, .28), transparent 70%);
+  pointer-events: none;
+}
+.lk-block.show { display: flex; animation: lk-block-in .32s cubic-bezier(.2,.8,.2,1) both; }
+.lk-block.hide { display: flex; animation: lk-block-out .22s ease-in both; pointer-events: none; }
+.lk-block-inner { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; max-width: 760px; }
+.lk-block-icon {
+  width: 112px; height: 112px; margin-bottom: 40px;
+  display: grid; place-items: center;
+  border-radius: 50%;
+  color: #ff3b30;
+  background: rgba(255, 59, 48, .14);
+  border: 1px solid #ff3b30;
+  animation: lk-block-pulse 1.2s ease-in-out infinite;
+}
+.lk-block-title { margin: 0 0 28px; font-size: 104px; line-height: .95; font-weight: 900; letter-spacing: -0.04em; }
+.lk-block-reason { margin: 0 0 40px; max-width: 520px; font-size: 18px; line-height: 1.5; color: rgba(255,255,255,.62); font-weight: 500; }
+.lk-block-reason b { color: #fff; font-weight: 650; }
+.lk-block-actions { display: flex; gap: 18px; }
+.lk-block-actions button {
+  padding: 16px 44px; border-radius: 16px; font-family: inherit; font-size: 17px; font-weight: 700; line-height: 1; cursor: pointer;
+  transition: transform .15s ease, filter .15s ease, background-color .2s ease, color .2s ease, border-color .2s ease;
+}
+.lk-block-back { background: #ff3b30; color: #fff; border: 0; }
+.lk-block-back:hover { filter: brightness(1.1); }
+.lk-block-snooze { background: transparent; color: rgba(255,255,255,.62); border: 1px solid rgba(255,255,255,.2) !important; font-weight: 600 !important; }
+.lk-block-snooze:hover { color: #fff; border-color: rgba(255,255,255,.4) !important; background: rgba(255,255,255,.08); }
+.lk-block-actions button:active { transform: scale(.97); }
+.lk-block-actions button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+@keyframes lk-block-in { from { opacity: 0; transform: scale(1.03); } to { opacity: 1; transform: none; } }
+@keyframes lk-block-out { to { opacity: 0; } }
+@keyframes lk-block-pulse { 50% { transform: scale(1.08); } }
+.lk-focus .lk-block, .lk-focus .lk-block * { visibility: visible !important; }
+@media (prefers-reduced-motion: reduce) { .lk-block-icon { animation: none; } }
+
+/* wallpaper fallback layer only exists while <img> playback is in use */
+.app-wallpaper-canvaswrap:not(.is-img-fallback) { display: none !important; }

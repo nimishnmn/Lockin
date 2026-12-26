@@ -1,0 +1,16 @@
+target/
+.DS_Store
+node_modules/
+
+# Tauri generated schemas
+apps/*/src-tauri/gen/
+# local pre-change copies (history lives in git now)
+apps/lockin/ui-backups/
+# review screenshots / reference frames
+/*.png
+
+# lab copies of songs (copyrighted audio/video)
+viz-lab/*.m4a
+viz-lab/*.webm
+viz-lab/*.mp3
+viz-lab/*.wav

@@ -1,0 +1,255 @@
+/* ─────────────────────────────────────────────────────────────────────────
+   Lockin "Glass" interface style (2026-12-10)
+   Settings › Appearance › Interface style › Glass  (js/features/glass-ui.js).
+   A layer over the Studio skin, active while <html> has .lk-glass:
+     * top-level panels, the top rail, the music strip, menus and dialogs are
+       frosted glass: a see-through fill, the wallpaper blurred behind it, a light
+       1 px rim, a bright top edge and a soft diagonal sheen + corner glow;
+     * everything inside a panel (rows, pills, inputs) is a faint tint with no
+       blur of its own (nested blur costs a full re-blur and looks muddy);
+     * with no wallpaper, the background becomes soft tinted light pools so the
+       glass has something to show.
+   Tints:  .lk-glass-smoke  dark neutral glass, white text (default)
+           .lk-glass-frost  light frosted glass, dark text (visionOS style)
+           .lk-glass-accent dark glass tinted by the theme colour
+   .lk-glass-edge adds an accent-coloured rim light.
+   Transparency and blur come from Settings › Wallpaper › Widget transparency
+   (--panel-opacity) and Widget blur (--widget-blur-current).
+   Battery saver keeps the look but drops the live blur.
+   ───────────────────────────────────────────────────────────────────────── */
+
+html.lk-studio.lk-glass {
+  --g-base: #12141a;
+  --g-alpha: calc(var(--panel-opacity, 88%) * .42);
+  --g-fill: color-mix(in srgb, var(--g-base) var(--g-alpha), transparent);
+  --g-rim: rgb(255 255 255 / .13);
+  --g-hi: rgb(255 255 255 / .16);
+  --g-sheen: rgb(255 255 255 / .07);
+  --g-glow: color-mix(in srgb, var(--accent, #42d392) 12%, transparent); /* corner glow follows the theme colour */
+  --g-shadow: 0 24px 60px -24px rgb(0 0 0 / .55);
+  --g-inner: rgb(255 255 255 / .06);
+  --g-inner-hi: rgb(255 255 255 / .10);
+  --g-active: rgb(255 255 255 / .16);
+  --g-active-text: var(--st-text);
+  --st-card: var(--g-inner);
+  --st-item: var(--g-inner);
+  --st-item-hi: var(--g-inner-hi);
+  --st-item-top: var(--g-active);
+  --st-line: rgb(255 255 255 / .08);
+  --st-line-2: rgb(255 255 255 / .14);
+}
+html.lk-studio.lk-glass.lk-glass-accent {
+  --g-base: color-mix(in srgb, var(--accent, #42d392) 22%, #0d0f16);
+  --g-glow: color-mix(in srgb, var(--accent, #42d392) 26%, transparent);
+  --g-rim: color-mix(in srgb, var(--accent, #42d392) 22%, rgb(255 255 255 / .12));
+  --g-active: color-mix(in srgb, var(--accent, #42d392) 30%, rgb(255 255 255 / .10));
+}
+html.lk-studio.lk-glass.lk-glass-frost {
+  --g-base: #f3f3f1;
+  --g-alpha: calc(var(--panel-opacity, 88%) * .38);
+  --g-rim: rgb(255 255 255 / .55);
+  --g-hi: rgb(255 255 255 / .75);
+  --g-sheen: rgb(255 255 255 / .22);
+  --g-glow: color-mix(in srgb, var(--accent, #42d392) 22%, rgb(255 255 255 / .2));
+  --g-shadow: 0 24px 60px -26px rgb(0 0 0 / .35);
+  --g-inner: rgb(255 255 255 / .28);
+  --g-inner-hi: rgb(255 255 255 / .42);
+  --g-active: #ffffff;
+  --g-active-text: #111317;
+  --st-text: #111317;
+  --st-muted: #4b4f58;
+  --st-line: rgb(0 0 0 / .07);
+  --st-line-2: rgb(255 255 255 / .55);
+}
+/* frost: dark text everywhere the Studio skin painted light text */
+html.lk-glass.lk-glass-frost .app-shell { color: var(--st-text); --text: var(--st-text); --muted: var(--st-muted); }
+html.lk-glass.lk-glass-frost .app-shell :is(h1, h2, h3, h4, strong, .metric-card strong, .panel-header h2) { color: var(--st-text) !important; }
+html.lk-glass.lk-glass-frost .app-shell ::selection { color: #fff; }
+html.lk-glass.lk-glass-frost .app-shell :is(.field-label, .settings-description, .lk-set-sum p, .metric-card span:not(.metric-icon), .metric-card small,
+  .lk-ws-title small, .lk-glass-note, .chart-legend span, .empty-state, .empty-state *, .task-meta span, small) { color: var(--st-muted) !important; }
+/* accent text (eyebrows, labels) darkened so it reads on light glass */
+html.lk-glass.lk-glass-frost .app-shell { --g-accent-ink: color-mix(in srgb, var(--accent, #42d392) 55%, #0b0d10); }
+html.lk-glass.lk-glass-frost .app-shell :is(.eyebrow, .workspace :is(.task-toolbar, .settings-header, .calendar-toolbar, .lockin-subheader) > div > small:first-child,
+  .lockin-playlist-hero small, [class*="eyebrow"]) { color: var(--g-accent-ink) !important; }
+
+/* ── background with no wallpaper: soft light pools (static, no animation) ── */
+html.lk-studio.lk-glass .app-shell:not(.has-wallpaper) .app-backdrop {
+  background:
+    radial-gradient(60% 50% at 12% 8%, color-mix(in srgb, var(--accent, #42d392) 34%, transparent), transparent 70%),
+    radial-gradient(55% 55% at 92% 90%, color-mix(in srgb, var(--secondary-accent, #5bc0eb) 30%, transparent), transparent 72%),
+    radial-gradient(40% 35% at 70% 20%, rgb(255 255 255 / .05), transparent 70%),
+    linear-gradient(160deg, #0c0e15, #06070b) !important;
+}
+html.lk-studio.lk-glass.lk-glass-frost .app-shell:not(.has-wallpaper) .app-backdrop {
+  background:
+    radial-gradient(55% 45% at 15% 10%, rgb(255 255 255 / .55), transparent 70%),
+    radial-gradient(50% 50% at 90% 88%, color-mix(in srgb, var(--accent, #42d392) 18%, transparent), transparent 72%),
+    linear-gradient(160deg, #d8d4cd, #a9a49c) !important;
+}
+
+/* ── the glass panels ── */
+html.lk-studio.lk-glass .app-shell :is(.metric-card, .data-panel, .settings-section, .day-panel, .calendar-main,
+  .about-hero, .about-card, .lockin-focus-panel, .lockin-preset-panel, .lockin-player-panel, .lockin-playlist-panel),
+html.lk-studio.lk-glass .app-shell :is(.modal-sheet, .toast, .goal-menu, .context-menu, .volume-hud),
+html.lk-studio.lk-glass .global-transport-bar,
+html.lk-studio.lk-glass .topbar {
+  background:
+    radial-gradient(120% 90% at 0% 0%, var(--g-glow), transparent 55%),
+    linear-gradient(155deg, var(--g-sheen), transparent 42%),
+    var(--g-fill) !important;
+  border: 1px solid var(--g-rim) !important;
+  box-shadow: inset 0 1px 0 var(--g-hi), inset 0 -1px 0 rgb(0 0 0 / .10), var(--g-shadow) !important;
+  -webkit-backdrop-filter: blur(var(--widget-blur-current, 22px)) saturate(1.45) !important;
+  backdrop-filter: blur(var(--widget-blur-current, 22px)) saturate(1.45) !important;
+}
+/* the rail is a floating glass bar, not a full-width strip */
+html.lk-studio.lk-glass .topbar {
+  /* centred on the same line as the rail items (top 14 + 36/2 = 32) */
+  inset: 6px 8px auto 8px !important;
+  height: calc(var(--st-rail-h) - 12px);
+  padding-left: 16px !important;
+  border-radius: 22px !important; /* 6 px gap + 36 px items → items' 18 px radius + gap = concentric */
+}
+html.lk-studio.lk-glass .global-transport-bar:not(.is-minimized) { border-radius: 20px !important; }
+html.lk-studio.lk-glass .app-shell :is(.metric-card, .data-panel, .settings-section, .day-panel, .calendar-main,
+  .lockin-focus-panel, .lockin-preset-panel, .lockin-player-panel, .lockin-playlist-panel) { border-radius: 20px !important; }
+
+/* nothing nested re-blurs */
+html.lk-studio.lk-glass .app-shell :is(.metric-card, .data-panel, .settings-section, .day-panel, .calendar-main, .about-hero,
+  .lockin-focus-panel, .lockin-preset-panel, .lockin-player-panel, .lockin-playlist-panel)
+  :is(.metric-card, .data-panel, .settings-section, .day-panel, .calendar-main, .about-hero, .chart-frame,
+  .lockin-focus-panel, .lockin-preset-panel, .lockin-player-panel, .lockin-playlist-panel) {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  background: var(--g-inner) !important;
+  box-shadow: none !important;
+}
+
+/* ── inside the panels: faint tint, thin edge, white active pill ── */
+html.lk-studio.lk-glass .app-shell {
+  --widget-surface-alt: var(--g-inner);
+  --widget-surface-main: var(--g-inner);
+}
+html.lk-studio.lk-glass .app-shell :is(.mode-toggle, .segmented-control, .app-mode-toggle, .range-select-shell select, .text-input,
+  .chart-legend span, .lockin-loop-toggle, .theme-options button, .metric-icon) {
+  background: var(--g-inner) !important;
+  border-color: var(--st-line-2) !important;
+}
+html.lk-studio.lk-glass .app-shell :is(.mode-toggle button.active, .segmented-control button.active, .app-mode-toggle-option.active,
+  .lockin-loop-toggle button.active, .theme-options button.active) {
+  background: var(--g-active) !important;
+  color: var(--g-active-text) !important;
+  box-shadow: 0 2px 10px -2px rgb(0 0 0 / .25) !important;
+}
+html.lk-studio.lk-glass .app-shell :is(.chart-frame, .empty-state, .task-card, .record-row, .app-row, .lockin-track-row, .lockin-playlist-row, .calendar-day) {
+  background-color: var(--g-inner) !important;
+}
+
+/* ── edge light (optional): an accent rim, like a lit glass edge ── */
+html.lk-studio.lk-glass.lk-glass-edge .app-shell :is(.metric-card, .data-panel, .settings-section, .day-panel, .calendar-main,
+  .about-hero, .lockin-focus-panel, .lockin-player-panel, .lockin-playlist-panel),
+html.lk-studio.lk-glass.lk-glass-edge .global-transport-bar,
+html.lk-studio.lk-glass.lk-glass-edge .topbar {
+  border-color: color-mix(in srgb, var(--accent, #42d392) 55%, transparent) !important;
+  box-shadow: inset 0 1px 0 var(--g-hi), 0 0 0 1px color-mix(in srgb, var(--accent, #42d392) 12%, transparent),
+    0 0 26px -8px color-mix(in srgb, var(--accent, #42d392) 60%, transparent), var(--g-shadow) !important;
+}
+
+/* ── battery saver: keep the look, drop the live blur ── */
+html.lk-studio.lk-glass.lk-power-saver {
+  --g-alpha: 100%; /* opaque: same colours, nothing see-through */
+}
+html.lk-studio.lk-glass.lk-power-saver .app-shell *,
+html.lk-studio.lk-glass.lk-power-saver .global-transport-bar,
+html.lk-studio.lk-glass.lk-power-saver .topbar {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* Settings block (glass-ui.js) */
+.lk-glass-set { gap: 10px !important; }
+.lk-glass-set .segmented-control { display: flex; width: 100%; }
+.lk-glass-set .segmented-control button { flex: 1; min-height: 30px; }
+.lk-glass-more { display: grid; gap: 10px; }
+.lk-glass-more[hidden] { display: none; }
+.lk-glass-note { font: 400 11.5px/15px var(--st-body, system-ui); color: var(--st-muted, #8e8e9a); }
+
+/* ── pop-ups over glass stay readable (2026-12-10) ──
+   Glass is for the panels; a window that sits OVER other content uses a "thick"
+   material: mostly opaque fill, stronger blur, and the page behind dimmed, so
+   text behind it never shows through text in it (NN/g, Figma and Apple's
+   materials guidance: raise opacity / add a scrim for text over busy content). */
+html.lk-studio.lk-glass {
+  --g-thick: color-mix(in srgb, var(--g-base) 90%, transparent);
+}
+html.lk-studio.lk-glass.lk-glass-frost { --g-thick: color-mix(in srgb, #f6f6f4 92%, transparent); }
+html.lk-studio.lk-glass .app-shell :is(.modal-sheet, .context-menu, .goal-menu, .toast, .volume-hud),
+html.lk-studio.lk-glass .app-shell .settings-grid > .settings-section.lk-set-open,
+html.lk-studio.lk-glass :is(.lk-power-menu, .lk-song-menu, .lk-day-menu, .lk-menu, [role="menu"], [role="dialog"]:not(.settings-section)) {
+  background:
+    radial-gradient(120% 90% at 0% 0%, var(--g-glow), transparent 55%),
+    linear-gradient(155deg, var(--g-sheen), transparent 42%),
+    var(--g-thick) !important;
+  -webkit-backdrop-filter: blur(40px) saturate(1.3) !important;
+  backdrop-filter: blur(40px) saturate(1.3) !important;
+}
+html.lk-studio.lk-glass .lk-set-backdrop,
+html.lk-studio.lk-glass .app-shell :is(.modal-backdrop, .modal-overlay) {
+  background: rgb(4 5 8 / .55) !important;
+}
+html.lk-studio.lk-glass.lk-glass-frost .lk-set-backdrop { background: rgb(20 22 28 / .38) !important; }
+/* battery saver: pop-ups solid too */
+html.lk-studio.lk-glass.lk-power-saver { --g-thick: var(--g-base); }
+html.lk-studio.lk-glass.lk-power-saver :is(.app-shell, body) :is(.modal-sheet, .context-menu, .goal-menu, .toast, .settings-section, [role="menu"], [role="dialog"]) {
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+}
+
+/* Tasks sit straight on the page (no panel behind them): each row and the filter bar
+   is its own glass piece, so it blurs the wallpaper and its text stays readable. */
+html.lk-studio.lk-glass .app-shell .task-list > .task-swipe-card > .task-card,
+html.lk-studio.lk-glass .app-shell .task-segment-row > .segmented-control {
+  background:
+    radial-gradient(120% 140% at 0% 0%, var(--g-glow), transparent 55%),
+    linear-gradient(155deg, var(--g-sheen), transparent 42%),
+    var(--g-fill) !important;
+  border: 1px solid var(--g-rim) !important;
+  box-shadow: inset 0 1px 0 var(--g-hi), var(--g-shadow) !important;
+  -webkit-backdrop-filter: blur(var(--widget-blur-current, 22px)) saturate(1.45) !important;
+  backdrop-filter: blur(var(--widget-blur-current, 22px)) saturate(1.45) !important;
+}
+html.lk-studio.lk-glass .app-shell .task-segment-row > .segmented-control > button:not(.active) { color: var(--st-text) !important; opacity: .78; }
+html.lk-studio.lk-glass .app-shell .task-meta span { background: var(--g-inner-hi) !important; color: var(--st-text) !important; opacity: .8; }
+html.lk-studio.lk-glass.lk-power-saver .app-shell :is(.task-card, .task-segment-row > .segmented-control) { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+/* settings window header: solid enough that text scrolling under it never reads through */
+html.lk-studio.lk-glass { --lk-win-head: color-mix(in srgb, var(--g-base) 97%, transparent); }
+html.lk-studio.lk-glass.lk-glass-frost { --lk-win-head: #f4f4f2; }
+html.lk-studio.lk-glass .lk-set-open > .panel-header { -webkit-backdrop-filter: blur(30px) !important; backdrop-filter: blur(30px) !important; }
+
+/* Top bar size (glass-ui.js): every top-level piece of the bar scales by the same
+   factor, positions included, so everything stays on the bar's centre line. */
+html.lk-studio .topbar > *, html.lk-studio .sidebar > *, html.lk-studio .lk-power { zoom: var(--lk-rail-z, 1); }
+html.lk-studio.lk-glass .topbar { border-radius: calc(22px * var(--lk-rail-z, 1)) !important; }
+.lk-glass-rail { display: grid; grid-template-columns: 1fr; gap: 6px; margin-bottom: 10px; }
+.lk-glass-rail .lk-ws-title { display: flex; justify-content: space-between; align-items: center; }
+.lk-glass-railv { font: 600 11px/1 var(--st-mono, monospace); color: var(--st-muted); }
+.lk-glass-railin { width: 100%; }
+
+/* ── Lens edge (optional): what light does at the rim of real glass ──
+   WebKit has no displacement backdrop filters, so this draws the result: a
+   red / blue chromatic fringe on opposite edges and a bright refracted rim,
+   all inset shadows (painted once, no per-frame cost). */
+html.lk-studio.lk-glass.lk-glass-lens .app-shell :is(.metric-card, .data-panel, .settings-section, .day-panel, .calendar-main,
+  .about-hero, .lockin-focus-panel, .lockin-player-panel, .lockin-playlist-panel, .modal-sheet),
+html.lk-studio.lk-glass.lk-glass-lens .app-shell .task-list > .task-swipe-card > .task-card,
+html.lk-studio.lk-glass.lk-glass-lens .global-transport-bar,
+html.lk-studio.lk-glass.lk-glass-lens .topbar {
+  box-shadow:
+    inset 0 1px 0 var(--g-hi),
+    inset 0 0 0 1px rgb(255 255 255 / .06),
+    inset 3px 0 4px -2px rgb(255 50 100 / .55),
+    inset -3px 0 4px -2px rgb(50 150 255 / .55),
+    inset 0 3px 6px -3px rgb(255 255 255 / .45),
+    inset 0 -3px 5px -3px rgb(80 170 255 / .35),
+    inset 0 0 22px -10px rgb(255 255 255 / .35),
+    var(--g-shadow) !important;
+}

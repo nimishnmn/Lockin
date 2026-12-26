@@ -1,5 +1,8 @@
 # LOCKIN
 
+**On a Mac?** The Mac app lives in [`mac/`](mac/). Get it from the [releases page](https://github.com/nimishnmn/Lockin/releases).
+The rest of this page is about the Windows version.
+
 > Productivity tracker with lock-in mode. Clock-based, lightweight, runs in the background from the system tray. Built with Tauri 2 + Svelte 5.
 
 LOCKIN tracks which app you're using every second of the day, records it to a local SQLite database, and uses per-app lock-in rules to block unproductive apps with a fullscreen overlay. It runs silently in the tray, recreates its window on demand, and survives crashes with at most 30 seconds of session loss.
