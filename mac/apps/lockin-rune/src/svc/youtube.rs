@@ -162,16 +162,47 @@ pub struct Want {
     pub video: bool,
 }
 
-/// Runs one yt-dlp pass, streaming `{job, part, stage, percent}` and
+/// Turns yt-dlp's lines into one bar for the whole job: this pass fills `from` to `to`, and it
+/// never runs backwards. A step whose size isn't known has no percent of its own.
+///
+/// A video that comes in pieces reports a made-up size at first, so there the pieces are counted.
+struct Meter { from: f64, to: f64, at: f64, piece: f64, base: f64 }
+impl Meter {
+    fn new(from: f64, to: f64) -> Meter { Meter { from, to, at: from, piece: 0.0, base: 0.0 } }
+    fn read(&mut self, line: &str) -> Option<Value> {
+        if let Some(p) = line.strip_prefix("LKP ") {
+            let f: Vec<&str> = p.split('|').map(str::trim).collect();
+            let n = |i: usize| f.get(i).and_then(|x| x.parse::<f64>().ok()).filter(|x| *x > 0.0);
+            let whole = f.first() == Some(&"finished");
+            let (got, mut total) = (n(1), n(2).or(n(3)));
+            if let (Some(g), Some(all), None) = (got, n(6).filter(|x| *x > 1.0), n(2)) {
+                let i = n(5).unwrap_or(0.0).min(all);
+                if i != self.piece { (self.piece, self.base) = (i, g); }
+                // the size of the whole, going by the pieces already in
+                total = (i > 0.0).then(|| (self.base / i * all).max(g));
+                let part = if i > 0.0 { ((g - self.base) / (self.base / i)).clamp(0.0, 0.95) } else { 0.0 };
+                if !whole { self.at = self.at.max(self.from + (self.to - self.from) * ((i + part) / all).min(1.0)); }
+            } else if let (Some(g), Some(t), false) = (got, total, whole) { self.at = self.at.max(self.from + (self.to - self.from) * (g / t).clamp(0.0, 1.0)); }
+            if whole { self.at = self.to; }
+            return Some(json!({"stage": "download", "percent": self.at, "got": got, "total": total, "speed": n(4), "whole": whole}));
+        }
+        let q = line.strip_prefix("LKQ ")?;
+        let (status, step) = q.split_once('|')?;
+        (status.trim() == "started").then(|| json!({"stage": "process", "step": step.trim(), "percent": self.at}))
+    }
+}
+
+/// Runs one yt-dlp pass, streaming `{part, stage, percent, got, total, speed}` and
 /// returning the `LKJ` metadata line it printed.
-fn run_pass(emit: &impl Fn(Value), job: &str, part: &str, bin: &Path, path: &str, args: &[std::ffi::OsString], url: &str) -> Result<Value, String> {
+fn run_pass(emit: &impl Fn(Value), job: &str, part: &str, bin: &Path, path: &str, args: &[std::ffi::OsString], url: &str, span: (f64, f64)) -> Result<Value, String> {
     if is_cancelled(job) {
         return Err("Cancelled.".into());
     }
     let mut child = Command::new(bin)
         .args(["--no-playlist", "--playlist-items", "1", "--no-warnings", "--newline", "--progress", "--no-mtime"])
         .args(args)
-        .args(["--progress-template", "download:LKP %(progress._percent_str)s"])
+        .args(["--progress-template", "download:LKP %(progress.status)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.fragment_index)s|%(progress.fragment_count)s"])
+        .args(["--progress-template", "postprocess:LKQ %(progress.status)s|%(progress.postprocessor)s"])
         .args(["--print", "after_move:LKJ %(.{id,title,duration,filepath,uploader,channel,thumbnail,width,height,vcodec})j"])
         .arg("--").arg(url)
         .env("PATH", path)
@@ -181,24 +212,26 @@ fn run_pass(emit: &impl Fn(Value), job: &str, part: &str, bin: &Path, path: &str
         .map_err(|e| format!("Could not start yt-dlp: {e}"))?;
     JOBS.lock().unwrap().get_or_insert_with(HashMap::new).insert(job.to_string(), child.id());
 
-    let mut stderr = child.stderr.take().unwrap();
+    // the file's progress comes on one stream, the processing steps on the other
+    let (tx, rx) = std::sync::mpsc::channel::<String>();
+    let (stdout, stderr, tx2) = (child.stdout.take().unwrap(), child.stderr.take().unwrap(), tx.clone());
     let err_thread = std::thread::spawn(move || {
         let mut s = String::new();
-        let _ = stderr.read_to_string(&mut s);
+        for l in BufReader::new(stderr).lines().map_while(Result::ok) { if l.starts_with("LKQ ") { let _ = tx2.send(l); } else { s.push_str(&l); s.push('\n'); } }
         s
     });
+    std::thread::spawn(move || for l in BufReader::new(stdout).lines().map_while(Result::ok) { let _ = tx.send(l); });
     let mut meta: Option<Value> = None;
-    let mut last = -1.0f64;
-    for line in BufReader::new(child.stdout.take().unwrap()).lines().map_while(Result::ok) {
-        if let Some(p) = line.strip_prefix("LKP ") {
-            let pct: f64 = p.trim().trim_end_matches('%').trim().parse().unwrap_or(0.0);
-            if pct - last >= 1.0 || pct >= 100.0 {
-                last = pct;
-                emit(json!({"job": job, "part": part, "stage": "download", "percent": pct}));
-                if pct >= 100.0 {
-                    emit(json!({"job": job, "part": part, "stage": "convert", "percent": 100}));
-                }
-            }
+    let mut meter = Meter::new(span.0, span.1);
+    let mut sent = std::time::Instant::now() - std::time::Duration::from_secs(1);
+    emit(json!({"part": part, "stage": "ready", "percent": span.0}));
+    for line in rx {
+        if let Some(mut v) = meter.read(&line) {
+            // ten times a second is plenty, but a change of step is always told
+            if v["stage"] == "download" && v["whole"] != json!(true) && sent.elapsed().as_millis() < 100 { continue; }
+            sent = std::time::Instant::now();
+            v["part"] = json!(part);
+            emit(v);
         } else if let Some(j) = line.strip_prefix("LKJ ") {
             meta = serde_json::from_str(j).ok();
         }
@@ -263,7 +296,7 @@ pub fn download(emit: impl Fn(Value), job: &str, url: &str, assets: &Path, id: &
             os("-o"), audio_dir.join(format!("{id}.%(ext)s")).into(),
             os("-o"), tpl,
         ];
-        let meta = run_pass(&emit, job, "audio", &bin, &path, &args, url).inspect_err(|_| wipe())?;
+        let meta = run_pass(&emit, job, "audio", &bin, &path, &args, url, if want.video { (0.0, 20.0) } else { (0.0, 96.0) }).inspect_err(|_| wipe())?;
         let file = file_from(&meta, audio_dir.join(format!("{id}.m4a")));
         let thumb = thumb_dir.join(format!("{id}.jpg"));
         out = json!({
@@ -287,7 +320,7 @@ pub fn download(emit: impl Fn(Value), job: &str, url: &str, assets: &Path, id: &
             os("--ffmpeg-location"), ff_dir,
             os("-o"), video_dir.join(format!("{id}.%(ext)s")).into(),
         ];
-        match run_pass(&emit, job, "video", &bin, &path, &args, url) {
+        match run_pass(&emit, job, "video", &bin, &path, &args, url, if want.audio { (20.0, 98.0) } else { (0.0, 98.0) }) {
             Ok(meta) => {
                 let file = file_from(&meta, video_dir.join(format!("{id}.mp4")));
                 out["videoFile"] = json!(name_of(&file));
@@ -428,5 +461,34 @@ mod tests {
         assert_eq!(v["ok"], true);
         assert_eq!(v["method"], "homebrew");
         assert!(!v["latest"].as_str().unwrap().is_empty());
+    }
+}
+
+#[cfg(test)]
+mod meter {
+    use super::*;
+    #[test]
+    fn one_bar_that_never_runs_backwards() {
+        let mut m = Meter::new(0.0, 20.0);
+        let pct = |v: &Value| v["percent"].as_f64().unwrap();
+        let v = m.read("LKP downloading|50|200|NA|1000.5").unwrap();
+        assert_eq!((pct(&v), v["speed"].as_f64()), (5.0, Some(1000.5)));
+        // an estimate that grows doesn't pull the bar back
+        assert_eq!(pct(&m.read("LKP downloading|60|NA|600.0|NA").unwrap()), 5.0);
+        // no size at all: the bar waits
+        let v = m.read("LKP downloading|1024|NA|NA|NA").unwrap();
+        assert_eq!(pct(&v), 5.0); assert!(v["total"].is_null());
+        // the end of the song's file is a fifth of the whole job, not all of it
+        assert_eq!(pct(&m.read("LKP finished|200|200|NA|NA").unwrap()), 20.0);
+        let v = m.read("LKQ started|ExtractAudio").unwrap();
+        assert_eq!((v["stage"].as_str(), pct(&v)), (Some("process"), 20.0));
+        assert!(m.read("LKQ finished|ExtractAudio").is_none());
+        assert!(m.read("[download] something else").is_none());
+        // in pieces: the first piece's own size isn't the video's
+        let mut m = Meter::new(20.0, 98.0);
+        let v = m.read("LKP downloading|1024|NA|1024|NA|0|4").unwrap(); assert_eq!(pct(&v), 20.0); assert!(v["total"].is_null());
+        let v = m.read("LKP downloading|1000|NA|4000|NA|1|4").unwrap(); assert_eq!((pct(&v), v["total"].as_f64()), (39.5, Some(4000.0)));
+        assert_eq!(pct(&m.read("LKP downloading|1500|NA|4000|NA|1|4").unwrap()), 49.25);
+        assert_eq!(pct(&m.read("LKP finished|4000|4000|NA|NA|NA|NA").unwrap()), 98.0);
     }
 }

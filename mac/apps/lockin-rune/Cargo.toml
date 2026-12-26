@@ -1,6 +1,6 @@
 [package]
 name = "lockin"
-version = "5.1.1"
+version = "5.2.0"
 edition = "2024"
 license = "MIT"
 description = "Lockin: goals, tasks, focus music and lock-in mode, native on Rune"

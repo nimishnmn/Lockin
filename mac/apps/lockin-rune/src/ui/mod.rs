@@ -26,13 +26,13 @@ pub fn view(s: &S, cx: &mut Cx<S>) -> El {
         let d = if s.dir == 0 { 1.0 } else { s.dir as f32 };
         set_motion(d, t.motion, s.pref_on("blurPages", true), s.pref_on("blurScroll", true));
         let zen = s.corners();
-        let page = if zen { corner::view(s, &t, w, h, narrow) } else { match s.page { 0 => pulse::view(s, &t, w), 1 => tools::view(s, &t, w), 2 => tasks::view(s, &t, w), 3 => calendar::view(s, &t, w, h), 4 => locks::view(s, &t, w), 5 => settings::view(s, &t, w), _ => settings::about(s, &t) } };
+        let page = if zen { corner::view(s, &t, w, h, narrow) } else { match s.page { 0 => pulse::view(s, &t, w), 1 => tools::view(s, &t, w), 2 => tasks::view(s, &t, w), 3 => calendar::view(s, &t, w, h), 4 => locks::view(s, &t, w), 5 => settings::view(s, &t, w), _ => settings::about(s, &t, w) } };
         // Switching view, the old one just goes; shared panels fly to their corners.
         let off = if s.dir == 0 { 0.0 } else { -90.0 * d };
         let stage = el().key("stage"); let stage = if zen { stage.pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)) } else { stage.w_full().grow(1.0).min_h(0.0) };
-        let stage = stage.child(
+        let stage = stage.child_exit(if zen { Transition::opacity() } else { Transition::offset(off, 0.0).fade_last(0.02) }).child_exit_motion(Curve::tween(0.09, Easing::EASE_IN)).child(
             // (never blurred as a whole: glass inside a blurred group has nothing behind it to frost)
-            page.key(format!("page-{}{}", if zen { "c" } else { "" }, s.page)).pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+            page.key(if zen { "page-c".to_string() } else { format!("page-{}", s.page) }).pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
                 .transition(Transition::asymmetric(Transition::offset(0.0, 0.0), Transition::offset(off, 0.0).fade_last(0.02))).transition_motion(Curve::tween(0.001, Easing::LINEAR), Curve::tween(0.09, Easing::EASE_IN)));
         root = root.child(col().key("chrome").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).child(bars::top(s, &t, w, narrow)).child(stage)
             .transition(Transition::opacity().combined(Transition::scale(1.02))));
@@ -174,6 +174,7 @@ fn toasts(s: &S, t: &crate::theme::T) -> El {
 }
 
 // ───────── putting the ring where you want it ─────────
+pub use pulse::rule_menu;
 impl S {
     pub fn place_ring(&mut self) { let o = self.viz(); let id = o["style"].as_str().unwrap_or("trap").to_string(); let (x, y, z) = ring_xyz(&o, &id); self.placing = Some([x, y, z]); self.modal = None; self.focus_view = false; }
     pub fn ring_to(&mut self, x: f64, y: f64, z: f64) {

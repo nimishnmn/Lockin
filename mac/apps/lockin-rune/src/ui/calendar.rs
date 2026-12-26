@@ -38,7 +38,7 @@ impl S {
         }
         self.open_menu(x, y, d.format("%a, %-d %b").to_string(), v);
     }
-    fn open_analytics(&mut self) { self.modal = Some(Modal::Analytics { span: "month", at: m::month_first(self.cal.y, self.cal.m) }); }
+    pub fn open_analytics(&mut self) { self.modal = Some(Modal::Analytics { span: "month", at: m::month_first(self.cal.y, self.cal.m) }); }
 }
 
 pub fn view(s: &S, t: &T, w: f32, h: f32) -> El {
@@ -67,7 +67,7 @@ fn day(s: &S, t: &T, d: NaiveDate, week: bool, h: f32) -> El {
     let out = !week && d.month() != s.cal.m;
     let open: Vec<_> = ts.iter().filter(|x| !m::done(x)).collect();
     let num = row().size(26.0, 26.0).radius(13.0).center().fill(if now { t.accent } else { Color::TRANSPARENT }).child(tx(d.day().to_string(), t.f(13.0, 650.0), if now { t.on_accent } else { t.text }));
-    let mut c = col().key(format!("day-{k}")).grow(1.0).flex_basis(0.0).min_w(0.0).h(h).padding(8.0).gap(5.0).hover_scale(1.035).radius(15.0).clip_rounded(15.0).fill(if sel { t.accent.alpha(0.16) } else { t.item }).hover_fill(if sel { t.accent.alpha(0.2) } else { t.item_hi }).border(1.0, if sel { t.accent.alpha(0.75) } else { t.line }).motion(SNAP).opacity(if out { 0.38 } else { 1.0 }).child(num);
+    let mut c = mark(col().key(format!("day-{k}")), s, t, &k, 15.0).grow(1.0).flex_basis(0.0).min_w(0.0).h(h).padding(8.0).gap(5.0).hover_scale(1.035).radius(15.0).clip_rounded(15.0).fill(if sel { t.accent.alpha(0.16) } else { t.item }).hover_fill(if sel { t.accent.alpha(0.2) } else { t.item_hi }).border(1.0, if sel { t.accent.alpha(0.75) } else { t.line }).motion(SNAP).opacity(if out { 0.38 } else { 1.0 }).child(num);
     let max = if week { 14 } else { (((h - 44.0) / 20.0) as usize).max(1) };
     let total = ev.len() + ts.len();
     let pill = |c: Color, txt: &str, ic: Option<&str>, dn: bool| { let r = row().w_full().h(18.0).px(6.0).gap(5.0).radius(6.0).center_y().fill(c.alpha(if dn { 0.08 } else { 0.18 })); let r = match ic { Some(i) => r.child(icon(i, 10.0, c)), None => r.child(el().size(5.0, 5.0).radius(2.5).fill(c)) }; let l = line(txt, t.f(10.5, 600.0), if dn { t.muted } else { t.text }); r.child(if dn { l.strike(0, txt.len(), None) } else { l }) };

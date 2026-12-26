@@ -109,7 +109,7 @@ fn every_button_does_its_job() {
     std::fs::remove_dir_all(home()).ok();
 }
 
-fn shortcut(rt: &mut Rt, k: Key, mods: Mods) -> bool { let mut hit = false; let e = KeyEvent { key: k, mods }; rt.update(|s, tx| hit = crate::shell::keys(s, &e, tx)); run(rt, 0.4); hit }
+fn shortcut(rt: &mut Rt, k: Key, mods: Mods) -> bool { let mut hit = false; let e = KeyEvent { key: k, mods }; rt.update(|s, tx| hit = crate::keys::keys(s, &e, tx)); run(rt, 0.4); hit }
 
 #[test]
 fn shortcuts_and_songs() {
@@ -161,3 +161,41 @@ fn wav(p: &std::path::Path) {
     std::fs::write(p, b).unwrap();
 }
 static GATE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// Every new key does its job, and the keyboard alone can work a list and a menu.
+#[test]
+fn keyboard_only() {
+    let _g = GATE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut rt = open();
+    let none = Mods::default();
+    let shift = Mods { shift: true, ..Mods::default() };
+    let key = |c: &str| Key::Text(c.into());
+    // goals: the menu opens, its rows are reached by arrows, and Return picks one
+    shortcut(&mut rt, key("g"), none); assert_eq!(rt.state.menu.as_ref().unwrap().title, "Goals");
+    shortcut(&mut rt, Key::Down, none); assert!(rt.state.menu.as_ref().unwrap().sel.is_some());
+    shortcut(&mut rt, Key::Escape, none); assert!(rt.state.menu.is_none());
+    shortcut(&mut rt, Key::Text("G".into()), shift); assert!(rt.state.modal.is_some()); rt.update(|s, _| s.modal = None); run(&mut rt, 0.4);
+    // the shortcut list opens and closes on the same key
+    shortcut(&mut rt, key("h"), none); assert!(matches!(rt.state.modal, Some(crate::ui::sheets::Modal::Keys))); shortcut(&mut rt, key("h"), none); assert!(rt.state.modal.is_none());
+    // tasks: into the list, tick, edit, delete
+    rt.update(|s, _| { s.go(2); for n in ["One", "Two"] { m::create_task(&mut s.store.data, m::NewTask { title: n.into(), ..Default::default() }).unwrap(); } }); run(&mut rt, 0.5);
+    let n = m::tab_list(rt.state.d(), "today").len(); assert!(n >= 2);
+    shortcut(&mut rt, key("j"), none); let a = rt.state.cursor.clone().unwrap();
+    shortcut(&mut rt, Key::Down, none); let b = rt.state.cursor.clone().unwrap(); assert_ne!(a, b);
+    shortcut(&mut rt, key("."), none); assert!(rt.state.menu.is_some()); shortcut(&mut rt, Key::Escape, none); assert_eq!(rt.state.cursor.as_ref(), Some(&b));
+    shortcut(&mut rt, Key::Backspace, none); assert_eq!(m::tab_list(rt.state.d(), "today").len(), n - 1);
+    shortcut(&mut rt, Key::Escape, none); assert!(rt.state.cursor.is_none());
+    // tabs by number, the calendar by arrows and brackets
+    shortcut(&mut rt, key("2"), none); assert_eq!(rt.state.pref_str("tab", ""), m::TABS[1].0);
+    shortcut(&mut rt, Key::Command('4'), Mods { cmd: true, ..Mods::default() }); shortcut(&mut rt, key("j"), none);
+    let d = rt.state.cal.sel; shortcut(&mut rt, Key::Right, none); assert_eq!(rt.state.cal.sel, m::add(d, 1)); shortcut(&mut rt, Key::Escape, none);
+    shortcut(&mut rt, key("2"), none); assert_eq!(rt.state.pref_str("calMode", ""), "week");
+    // switches
+    let l = rt.state.mode() == "lockin"; shortcut(&mut rt, key("l"), none); assert_ne!(rt.state.mode() == "lockin", l);
+    shortcut(&mut rt, key("s"), none); assert!(rt.state.saver()); shortcut(&mut rt, key("s"), none); assert!(!rt.state.saver());
+    let v = rt.state.vol(); shortcut(&mut rt, key("m"), none); assert!(rt.state.vol() < 0.005); shortcut(&mut rt, key("m"), none); assert!((rt.state.vol() - v).abs() < 0.01);
+    shortcut(&mut rt, key("t"), none); assert_eq!(rt.state.d()["lockIn"]["timer"]["isRunning"], serde_json::json!(true)); shortcut(&mut rt, key("t"), none);
+    shortcut(&mut rt, key("n"), none); assert!(rt.state.modal.is_some());
+    // letters belong to the window while one is open
+    assert!(!shortcut(&mut rt, key("g"), none)); assert!(rt.state.menu.is_none());
+}

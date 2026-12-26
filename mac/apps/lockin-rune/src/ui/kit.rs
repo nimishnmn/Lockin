@@ -110,6 +110,13 @@ pub fn scroll_fit(key: &str) -> El { smear(watch(col().key(key.to_string()).w_fu
 /// A page's own scroller: its cards blur one by one (see `rise`).
 pub fn scroller(key: &str) -> El { scrolled("page"); watch(col().key(key.to_string()).w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()), "page") }
 
+/// The ring the keyboard moves from row to row.
+pub fn mark(e: El, s: &S, t: &T, id: &str, r: f32) -> El {
+    // (a stand-in keeps the row's other parts in the same places, or they would all re-enter)
+    if !s.on_row(id) { return e.child(el().key("no-cursor").pin(Some(0.0), Some(0.0), None, None)); }
+    e.child(el().key("cursor").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).radius(r).border(2.0, t.ink).fill(t.accent.alpha(0.10)).matched("cursor").matched_motion(SNAP).transition(Transition::opacity()))
+}
+
 // ───────── buttons ─────────
 pub fn press(e: El, label: &str, f: impl Fn(&mut S, &mut Tx) + 'static) -> El {
     e.role("button").label(label.to_string()).focusable(true).cursor(Cursor::Pointer).press_scale(0.95).motion(SNAP).on_press(f)

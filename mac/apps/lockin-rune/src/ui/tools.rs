@@ -54,13 +54,23 @@ impl S {
         if url.trim().is_empty() { return self.oops("Paste a YouTube link first.", tx); }
         let jid = store::new_id("dl");
         (self.yt.job, self.yt.pct, self.yt.note, self.yt.bad) = (Some(jid.clone()), 0.0, "Starting…".into(), false);
+        (self.yt.stage, self.yt.size) = ("ready", String::new());
         let (assets, whole, pl) = (self.store.assets_dir(), want.audio, self.playlist.clone());
         let (id2, url2) = (id.clone(), url.trim().to_string());
         let u = url2.clone();
         job(move || youtube::download(|v| post(move |s, _| {
             let video = st(&v, "part") == "video";
+            let mb = |k: &str| v[k].as_f64().map(|b| b / 1_048_576.0);
             s.yt.pct = v["percent"].as_f64().unwrap_or(0.0);
-            s.yt.note = match (st(&v, "stage"), video) { ("convert", _) => "Finishing…".into(), (_, true) => "Downloading the video".into(), _ => "Downloading the song".into() };
+            (s.yt.stage, s.yt.note) = match (st(&v, "stage"), video) {
+                ("process", _) => ("process", match st(&v, "step") { "ExtractAudio" => "Processing the sound", x if x.starts_with("Thumbnails") => "Processing the cover", _ => "Processing" }.into()),
+                ("ready", true) => ("ready", "Finding the video".into()), ("ready", _) => ("ready", "Finding the song".into()),
+                (_, true) => ("download", "Downloading the video".into()), _ => ("download", "Downloading the song".into()),
+            };
+            s.yt.size = match (s.yt.stage, mb("got"), mb("total")) {
+                ("download", Some(g), t) => format!("{g:.1}{} MB{}", t.map(|t| format!(" of {t:.1}")).unwrap_or_default(), mb("speed").map(|x| format!(", {x:.1} MB/s")).unwrap_or_default()),
+                _ => String::new(),
+            };
         }), &jid, &u, &assets, &id2, want), move |s, r, tx| {
             s.yt.job = None; s.yt.pct = 0.0;
             match r {
@@ -119,6 +129,11 @@ impl S {
         if pic { v.push(item("x", "Remove picture", move |s, _| { if let Some(p) = m::playlist_mut(&mut s.store.data, &d) { p["imageAssetPath"] = json!(""); } s.save(); })); }
         v.extend([Item::Line, item("trash", "Delete playlist", move |s, _| { let e = e.clone(); s.modal = Some(Modal::confirm("Delete this playlist?", "The songs stay in your library.", "Delete playlist", move |s, _| { m::delete_playlist(&mut s.store.data, &e); s.playlist = m::OFFLINE.into(); })) }).danger()]);
         self.open_menu(x, y, name, v);
+    }
+    pub fn new_playlist(&mut self) { self.modal = Some(Modal::prompt("New playlist", "Name", "", "Create", |s, n, _| { let id = m::create_playlist(&mut s.store.data, n); s.playlist = id; true })); }
+    pub fn open_youtube(&mut self) {
+        self.modal = Some(Modal::YouTube);
+        if self.yt.version.is_empty() { job(youtube::status, |s, v, _| { s.yt.version = if v["ok"] == json!(true) { st(&v, "version").into() } else { String::new() }; if v["ok"] != json!(true) { s.yt.note = st(&v, "error").into(); s.yt.bad = true; } }); }
     }
     pub fn choose_songs(&mut self, tx: &mut Tx) {
         let o = FileDialogOptions { title: "Add songs".into(), ..Default::default() }.filter("Songs", &AUDIO_EXTS);
@@ -180,13 +195,13 @@ fn music(s: &S, t: &T, w: f32) -> El {
         press(row().key(format!("pl-{id}")).w(208.0).h(64.0).padding(8.0).gap(11.0).radius(17.0).center_y().fill(if on { t.accent.alpha(0.18) } else { t.item }).hover_fill(if on { t.accent.alpha(0.24) } else { t.item_hi }).border(1.0, if on { t.accent.alpha(0.6) } else { t.line })
             .child(art(t, cover, 48.0, 12.0, "list", t.accent)).child(col().min_w(0.0).gap(1.0).child(line(st(p, "name"), t.f(13.5, 650.0), t.text)).child(tx(format!("{n} song{}", if n == 1 { "" } else { "s" }), t.f(11.5, 500.0), t.muted))), st(p, "name"), move |s, _| { s.playlist = id.clone(); }).checked(on)
             .on_secondary_press_local(move |s: &mut S, e: PointerEvent, _: &mut Tx| s.list_menu(&i2, e.window_x, e.window_y))
-    })).child(press(row().key("pl-new").h(64.0).px(18.0).gap(9.0).radius(17.0).center().fill(Color::TRANSPARENT).hover_fill(t.item).border(1.0, t.line).child(icon("plus", 15.0, t.ink)).child(tx("New playlist", t.f(13.0, 600.0), t.muted)), "New playlist", |s, _| s.modal = Some(Modal::prompt("New playlist", "Name", "", "Create", |s, n, _| { let id = m::create_playlist(&mut s.store.data, n); s.playlist = id; true }))));
+    })).child(press(row().key("pl-new").h(64.0).px(18.0).gap(9.0).radius(17.0).center().fill(Color::TRANSPARENT).hover_fill(t.item).border(1.0, t.line).child(icon("plus", 15.0, t.ink)).child(tx("New playlist", t.f(13.0, 600.0), t.muted)), "New playlist", |s, _| s.new_playlist()));
     let c2 = cid.clone();
     let tools = row().w_full().flex_wrap().gap(9.0).center_y().child(el().grow(1.0).min_w(170.0).child(input(t, "search", &s.search, "Search songs", |s| Some(&mut s.search)).h(38.0).py((38.0 - 14.0 * t.fs * 1.36) / 2.0).radius(19.0)))
-        .children((!sys).then(|| btn(t, "pl-pick", "music", "Choose songs", false, move |s, _| s.modal = Some(Modal::Songs(c2.clone()))))).child(btn(t, "add-songs", "plus", "Add files", false, |s, tx| s.choose_songs(tx))).child(btn(t, "yt-open", "download", "YouTube", true, |s, _| { s.modal = Some(Modal::YouTube); if s.yt.version.is_empty() { job(youtube::status, |s, v, _| { s.yt.version = if v["ok"] == json!(true) { st(&v, "version").into() } else { String::new() }; if v["ok"] != json!(true) { s.yt.note = st(&v, "error").into(); s.yt.bad = true; } }); } }));
+        .children((!sys).then(|| btn(t, "pl-pick", "music", "Choose songs", false, move |s, _| s.modal = Some(Modal::Songs(c2.clone()))))).child(btn(t, "add-songs", "plus", "Add files", false, |s, tx| s.choose_songs(tx))).child(btn(t, "yt-open", "download", "YouTube", true, |s, _| s.open_youtube()));
     let list = if songs.is_empty() { empty(t, "music", if !q.is_empty() { "No songs match." } else if sys { "No songs yet. Drop some here." } else { "This playlist is empty." }) } else { col().w_full().gap(3.0).children(songs.iter().enumerate().map(|(i, x)| song_row(s, t, x, &cid, i, w))) };
     (if s.drop_hover { card(t).border(2.0, t.accent) } else { card(t) }).key("music-card").matched("c-1b").padding(22.0).gap(15.0)
-        .child(row().w_full().justify_between().center_y().child(row().gap(10.0).center_y().child(icon("music", 17.0, t.ink)).child(tx("Focus audio", t.d(17.0, 600.0), t.text))).children(s.yt.job.is_some().then(|| press(row().key("dl-chip").h(28.0).px(12.0).gap(8.0).radius(14.0).center().fill(t.accent.alpha(0.16)).child(icon("download", 13.0, t.ink)).child(tx(format!("{:.0}%", s.yt.pct), t.m(11.5), t.text)), "Show the download", |s, _| s.modal = Some(Modal::YouTube)))))
+        .child(row().w_full().justify_between().center_y().child(row().gap(10.0).center_y().child(icon("music", 17.0, t.ink)).child(tx("Focus audio", t.d(17.0, 600.0), t.text))).children(s.yt.job.is_some().then(|| press(row().key("dl-chip").h(28.0).px(12.0).gap(8.0).radius(14.0).center().fill(t.accent.alpha(0.16)).child(icon("download", 13.0, t.ink)).child(tx(match s.yt.stage { "download" => format!("{:.0}%", s.yt.pct), "process" => "Processing".into(), _ => "Getting ready".into() }, t.m(11.5), t.text)), "Show the download", |s, _| s.modal = Some(Modal::YouTube)))))
         .child(shelf).child(tools).child(list.key(format!("songs-{cid}")).transition(Transition::opacity().combined(slide(10.0))))
         .on_drop_files(|s: &mut S, p: &[PathBuf], tx: &mut Tx| { s.drop_hover = false; s.add_songs(p.to_vec(), tx) }).on_drop_hover(|s: &mut S, on: bool, _: &mut Tx| s.drop_hover = on)
 }
@@ -197,7 +212,7 @@ fn song_row(s: &S, t: &T, x: &Value, pl: &str, i: usize, w: f32) -> El {
     let (a, b, c, p) = (id.clone(), id.clone(), id.clone(), pl.to_string());
     let cover = el().size(46.0, 46.0).child(art(t, s.pic(st(x, "thumbAssetPath"), 120.0), 46.0, 12.0, "music", t.accent)).children(cur.then(|| row().key("eq").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).radius(12.0).center().gap(3.0).fill(Color::BLACK.alpha(0.5)).children((0..3).map(|k| el().w(3.0).h(if on { 16.0 } else { 4.0 }).radius(1.5).fill(Color::WHITE).motion(Spring::new(0.3, 0.2)).looping_if(on && !t.calm, k))).transition(Transition::opacity())));
     let secs = x["durationSeconds"].as_f64().unwrap_or(0.0);
-    row().key(format!("song-{id}")).w_full().h(60.0).px(8.0).gap(13.0).radius(16.0).center_y().motion(SOFT).fill(if cur { t.accent.alpha(0.13) } else { Color::TRANSPARENT }).hover_fill(if cur { t.accent.alpha(0.18) } else { t.item }).cursor(rune::Cursor::Pointer).role("button").label(st(x, "name").to_string())
+    mark(row().key(format!("song-{id}")), s, t, &id, 16.0).w_full().h(60.0).px(8.0).gap(13.0).radius(16.0).center_y().motion(SOFT).fill(if cur { t.accent.alpha(0.13) } else { Color::TRANSPARENT }).hover_fill(if cur { t.accent.alpha(0.18) } else { t.item }).cursor(rune::Cursor::Pointer).role("button").label(st(x, "name").to_string())
         .on_press(move |s: &mut S, tx: &mut Tx| { s.store.data["lockIn"]["audio"]["activePlaylistId"] = json!(p); s.play_song(&a, tx); }).on_secondary_press_local(move |s: &mut S, e: PointerEvent, _: &mut Tx| s.song_menu(&b, e.window_x, e.window_y))
         .child(tx(format!("{}", i + 1), t.m(11.0), t.faint).w(20.0).align(rune::Align::End)).child(cover).child(line(st(x, "name"), t.f(13.5, if cur { 680.0 } else { 580.0 }), if cur { t.ink } else { t.text }).grow(1.0))
         .children((!st(x, "videoAssetPath").is_empty() && w > 620.0).then(|| icon("video", 14.0, t.faint))).child(tx(m::clock(secs), t.m(11.5), t.muted))
@@ -216,6 +231,14 @@ pub fn song_picker(s: &S, t: &T, pl: &str) -> El {
         press(row().key(format!("pk-{id}")).w_full().h(50.0).px(9.0).gap(12.0).radius(14.0).center_y().fill(if on { t.accent.alpha(0.14) } else { t.item }).hover_fill(t.item_hi).child(art(t, s.pic(st(x, "thumbAssetPath"), 120.0), 36.0, 10.0, "music", t.accent)).child(line(st(x, "name"), t.f(13.0, 600.0), t.text).grow(1.0)).children(on.then(|| icon("check", 16.0, t.ink).key("on").transition(Transition::draw().combined(Transition::scale(0.6))))), st(x, "name"), move |s, _| { m::in_playlist(&mut s.store.data, &p, &id, !on); s.save(); }).checked(on)
     }))
 }
+/// The download's bar. While there is no amount to show (finding it, processing it) a light runs along
+/// it, so it never looks stuck.
+fn dl_bar(t: &T, y: &crate::state::Yt, h: f32) -> El {
+    let run = |c: Color| el().key("run").pin(Some(0.0), Some(0.0), None, Some(0.0)).w_frac(0.3).linear_gradient(std::f32::consts::FRAC_PI_2, [(0.0, c.alpha(0.0)), (0.5, c), (1.0, c.alpha(0.0))])
+        .looping(rune::LoopSpec::slide(1.3, [-1.0, 0.0], [3.4, 0.0])).transition(Transition::opacity());
+    let fill = el().key("fill").h(h).radius(h / 2.0).w_frac((y.pct / 100.0) as f32).gradient(t.accent2, t.accent).clip_rounded(h / 2.0).motion(SOFT).children((y.stage == "process").then(|| run(t.bg.alpha(0.55))));
+    el().w_full().h(h).radius(h / 2.0).fill(t.item_hi).clip_rounded(h / 2.0).child(fill).children((y.stage == "ready").then(|| run(t.accent)))
+}
 pub fn youtube(s: &S, t: &T) -> El {
     let y = &s.yt;
     let busy = y.job.is_some();
@@ -223,7 +246,10 @@ pub fn youtube(s: &S, t: &T) -> El {
     let mut c = col().w_full().gap(14.0).child(tx("From YouTube", t.d(22.0, 600.0), t.text)).child(input(t, "yt-url", &y.url, "https://www.youtube.com/watch?v=…", |s| Some(&mut s.yt.url)).autofocus().on_submit(go))
         .child(row().child(seg(t, "yt-want", &opts(&[("audio", "Song only"), ("video", "Song and video")]), if y.video { "video" } else { "audio" }, |s, v, _| s.yt.video = v == "video")));
     if busy {
-        c = c.child(col().key("yt-busy").w_full().gap(7.0).child(row().w_full().justify_between().child(tx(y.note.clone(), t.f(12.5, 550.0), t.text)).child(tx(format!("{:.0}%", y.pct), t.m(12.0), t.muted))).child(el().w_full().h(7.0).radius(3.5).fill(t.item_hi).clip_rounded(3.5).child(el().h(7.0).radius(3.5).w_frac((y.pct / 100.0) as f32).gradient(t.accent2, t.accent).motion(SOFT))).transition(Transition::opacity()));
+        c = c.child(col().key("yt-busy").w_full().gap(8.0)
+            .child(row().w_full().justify_between().child(tx(y.note.clone(), t.f(12.5, 550.0), t.text)).children((y.stage == "download").then(|| tx(format!("{:.0}%", y.pct), t.m(12.0), t.muted))))
+            .child(dl_bar(t, y, 7.0))
+            .child(row().h(16.0).child(tx(if y.size.is_empty() { " ".to_string() } else { y.size.clone() }, t.m(11.0), t.faint))).transition(Transition::opacity()));
     } else if !y.note.is_empty() { c = c.child(row().w_full().padding(12.0).gap(10.0).radius(13.0).fill(Color::srgb(if y.bad { BAD } else { OK }).alpha(0.12)).child(icon(if y.bad { "alert" } else { "done" }, 16.0, Color::srgb(if y.bad { BAD } else { OK }))).child(tx(y.note.clone(), t.f(12.5, 500.0), t.text).wrap().shrink())); }
     let foot = row().w_full().justify_between().center_y().child(row().gap(8.0).center_y().child(tx(if y.version.is_empty() { "yt-dlp".into() } else { format!("yt-dlp {}", y.version) }, t.m(11.0), t.faint)).child(chip(t, "yt-up", "Check for update", false, |s, tx| {
         s.toast("Checking yt-dlp…", tx);

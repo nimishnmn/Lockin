@@ -43,7 +43,7 @@ pub fn defaults() -> Value { json!({"on": true, "height": 30, "bars": 48, "opaci
 #[derive(Clone, Debug)]
 pub struct Cfg {
     pub active: bool, style: String, fx: String, height: f64, bars: f64, opacity: f64, delay: f64, boost: f64, bass: f64, smooth: f64, punch: f64, steady: f64, engine: String, hitp: f64, sens: f64, vox: f64,
-    ps: Value, c0: Color, c1: Color, audio: Option<String>, voice: Option<String>, playing: bool, audible: bool, ring_img: bool,
+    ps: Value, c0: Color, c1: Color, audio: Option<String>, voice: Option<String>, playing: bool, audible: bool, ring_img: bool, tone: bool,
 }
 fn num(v: &Value, k: &str, d: f64) -> f64 { v[k].as_f64().unwrap_or(d) }
 impl Cfg {
@@ -52,7 +52,7 @@ impl Cfg {
         let id = st("style", "bars");
         Cfg { active: active && o["on"] != json!(false), fx: st("fx", "none"), height: num(o, "height", 30.), bars: num(o, "bars", 48.), opacity: num(o, "opacity", 85.), delay: num(o, "delay", 0.),
             boost: num(o, "boost", 100.), bass: num(o, "bass", 2.), smooth: num(o, "smooth", 60.), punch: num(o, "punch", 100.), steady: num(o, "steady", 70.), engine: Some(st("engine", "off")).filter(|e| crate::beats::ENGINES.iter().any(|x| x.0 == e)).unwrap_or("off".into()), hitp: num(o, "hitp", 100.), sens: num(o, "sens", 60.), vox: num(o, "vox", 100.),
-            ring_img: o["ps"][&id]["img"].as_str().is_some_and(|s| !s.is_empty()), ps: o["ps"][&id].clone(), style: id, c0, c1, audio, voice, playing, audible }
+            ring_img: o["ps"][&id]["img"].as_str().is_some_and(|s| !s.is_empty()), ps: o["ps"][&id].clone(), tone: o["color"] == "sound", style: id, c0, c1, audio, voice, playing, audible }
     }
     /// A preset's own setting, or its default.
     fn p(&self, k: &str, d: f64) -> f64 { num(&self.ps, k, style(&self.style).def.iter().find(|x| x.0 == k).map_or(d, |x| x.1)) }
@@ -610,7 +610,7 @@ fn run() {
 
 // ───────────────────────── drawing ─────────────────────────
 #[derive(Default)]
-struct Pen { style: String, peaks: Vec<f64>, fall: Vec<f64>, t: f64, rb: f64, spin: f64, trail: Vec<Vec<f64>>, waves: Vec<[f64; 2]>, bits: Vec<[f64; 6]>, seen: u64, seed: u32 }
+struct Pen { style: String, peaks: Vec<f64>, fall: Vec<f64>, t: f64, rb: f64, spin: f64, trail: Vec<Vec<f64>>, waves: Vec<[f64; 2]>, bits: Vec<[f64; 6]>, seen: u64, seed: u32, tone: f64, lo: f64, hi: f64 }
 fn resample(src: &[f64; NB], n: usize) -> Vec<f64> {
     (0..n).map(|i| {
         let x = (i as f64 + 0.5) / n as f64 * NB as f64 - 0.5;
@@ -626,6 +626,22 @@ pub fn ring_at(o: &Value, id: &str, w: f32, h: f32) -> (f32, f32, f32) {
     (g("x") / 100.0 * w, g("y") / 100.0 * h, g("s") / 100.0 * w.min(h))
 }
 impl Pen {
+    /// Colours that follow the music: deep and bassy is red, bright and airy is violet, with the
+    /// rest of the rainbow between. The range is the song's own, so quiet and loud mixes both move.
+    fn sound(&mut self, a: &Ana) -> (Color, Color) {
+        let (sum, low): (f64, f64) = a.disp.iter().enumerate().fold((0.0, 0.0), |(s, l), (i, v)| (s + v, l + v * i as f64));
+        if self.hi == 0.0 { (self.lo, self.hi, self.tone) = (0.24, 0.42, 0.3); }
+        if sum > 0.05 {
+            let x = low / sum / NB as f64;
+            self.lo += (x - self.lo) * if x < self.lo { 0.10 } else { 0.0015 };
+            self.hi += (x - self.hi) * if x > self.hi { 0.10 } else { 0.0015 };
+            let want = ((x - self.lo) / (self.hi - self.lo).max(0.06)).clamp(0.0, 1.0);
+            self.tone += (want - self.tone) * 0.07;
+        }
+        let c = |h: f64| crate::theme::hex(&rune_kit::Hsv { h: h.rem_euclid(360.0) as f32, s: 0.74, v: 1.0 }.hex()).unwrap_or(Color::WHITE);
+        let h = 350.0 + self.tone * 290.0;
+        (c(h), c(h + 55.0))
+    }
     /// One frame. `clear` leaves the canvas empty (the music stopped and the bars are down).
     fn draw(&mut self, c: &Cfg, a: &Ana, (w, h): (f32, f32), clear: bool) -> Shape {
         if clear { return Shape::new(); }
@@ -634,7 +650,7 @@ impl Pen {
         let quiet = a.disp.iter().all(|v| *v < 0.003);
         let (w, h) = (w as f64, h as f64);
         let k = (c.opacity / 100.0).clamp(0.0, 1.0) as f32;
-        let (c0, c1) = (c.c0.alpha(k), c.c1.alpha(k));
+        let (c0, c1) = if c.tone { let (a, b) = self.sound(a); (a.alpha(k), b.alpha(k)) } else { (c.c0.alpha(k), c.c1.alpha(k)) };
         let full = c.height.clamp(5.0, 100.0) / 100.0 * h * c.overall();
         let mut s = Shape::with_capacity(320);
         // Split: a red and a blue copy sit either side of the drawing, like a split lens.

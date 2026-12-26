@@ -35,7 +35,7 @@ pub struct Play { pub id: String, pub playing: bool, pub pos: f64, pub dur: f64,
     /// Which load this is; whether its film is moving, so it may be shown; and whether it has faded fully in.
     pub n: u32, pub film_on: bool, pub film_set: bool, film_seen_on: bool, film_first: Option<f64>, film_when: Option<Instant> }
 pub struct Wall { pub path: PathBuf, pub player: Option<Player>, pub image: Option<Pixels> }
-pub struct Yt { pub url: TextEdit, pub video: bool, pub job: Option<String>, pub note: String, pub pct: f64, pub version: String, pub bad: bool }
+pub struct Yt { pub url: TextEdit, pub video: bool, pub job: Option<String>, pub note: String, pub pct: f64, pub stage: &'static str, pub size: String, pub version: String, pub bad: bool }
 
 pub struct S {
     /// Draws the visualiser without a song (test pictures only).
@@ -47,6 +47,8 @@ pub struct S {
     pub expanded: HashSet<String>, pub sub_draft: Option<(String, TextEdit)>, pub shake: String, pub swipe: Option<String>,
     pub cal: Calendar, pub day_clip: Vec<m::NewTask>,
     pub search: TextEdit, pub playlist: String, pub lock_app: TextEdit, pub lock_tags: TextEdit,
+    /// The row the keyboard is on.
+    pub cursor: Option<String>,
     pub menu: Option<Menu>, pub modal: Option<Modal>, pub toasts: Vec<Toast>, toast_n: u64,
     pub focus_view: bool, pub full: bool, pub visible: bool,
     pub play: Play, /// The last song's film, held until the next one has a picture.
@@ -55,7 +57,7 @@ pub struct S {
     pub block: Option<(String, Instant)>, snooze_until: Option<Instant>,
     pub low_power_auto: bool, pub power_need: Option<bool>,
     pub backups: Vec<Value>, pub hover_bucket: Option<usize>, pub login_item: bool, pub drop_hover: bool, pub anchors: HashMap<String, [f32; 4]>, pub fields: HashMap<&'static str, TextEdit>, pub set_mode_tab: String, pub picking: &'static str, pub look_tab: &'static str, pub hsv: Option<rune_kit::Hsv>, pub placing: Option<[f64; 3]>, pub chart_w: f32,
-    images: Option<ImageCache>, pics: RefCell<HashMap<PathBuf, Image>>, stamp: HashMap<String, u32>,
+    images: Option<ImageCache>, tones: RefCell<Option<(String, Option<[rune_kit::Hsv; 2]>)>>, pub hex: TextEdit,  pics: RefCell<HashMap<PathBuf, Image>>, stamp: HashMap<String, u32>,
     pub headless: bool, dirty: bool, save_at: Option<Instant>, last_sec: i64, mode_left: i64, pub tick_n: u64,
 }
 
@@ -113,11 +115,11 @@ pub fn load() -> S {
         store, prefs, hist, page, dir: 1, expanded: HashSet::new(), sub_draft: None, shake: String::new(), swipe: None,
         cal: Calendar { y: t.year(), m: t.month(), sel: t, dir: 0, flip: 0 }, day_clip: vec![],
         search: TextEdit::new(""), playlist, lock_app: TextEdit::new(""), lock_tags: TextEdit::new(""),
-        menu: None, modal: None, toasts: vec![], toast_n: 0, focus_view: false, full: false, visible: true,
+        cursor: None, menu: None, modal: None, toasts: vec![], toast_n: 0, focus_view: false, full: false, visible: true,
         play: Play { id, pos, dur, ..Default::default() }, old_film: None, seek: Live::new(0.0), time_txt: LiveText::new(m::clock(pos)), ring: Live::new([0.0, 0.0]), tring: Live::new([0.0, 0.0]), nudge: Live::new([0.0, 0.0]), drag: Live::new([0.0, 0.0]), wall: None,
-        yt: Yt { url: TextEdit::new(""), video: true, job: None, note: String::new(), pct: 0.0, version: String::new(), bad: false },
+        yt: Yt { url: TextEdit::new(""), video: true, job: None, note: String::new(), pct: 0.0, stage: "", size: String::new(), version: String::new(), bad: false },
         now_app: None, last_track: None, trusted: true, block: None, snooze_until: None, low_power_auto: false, power_need: None,
-        backups: vec![], hover_bucket: None, login_item: false, drop_hover: false, anchors: HashMap::new(), fields: HashMap::new(), set_mode_tab: String::new(), picking: "", look_tab: "theme", hsv: None, placing: None, chart_w: 760.0, images: None, pics: RefCell::default(), stamp: HashMap::new(),
+        tones: RefCell::new(None), hex: TextEdit::new(""), backups: vec![], hover_bucket: None, login_item: false, drop_hover: false, anchors: HashMap::new(), fields: HashMap::new(), set_mode_tab: String::new(), picking: "", look_tab: "theme", hsv: None, placing: None, chart_w: 760.0, images: None, pics: RefCell::default(), stamp: HashMap::new(),
         headless, dirty: fresh, save_at: None, last_sec: -1, mode_left: -1, tick_n: 0,
     };
     st.show_pos();
@@ -273,9 +275,11 @@ impl S {
         let (on, vol) = (self.prefs["wallSound"]["on"] == json!(true), self.prefs["wallSound"]["volume"].as_f64().unwrap_or(0.5));
         let run = self.visible && !self.saver() && !hidden;
         if let Some(p) = self.wall.as_ref().and_then(|w| w.player.as_ref()) {
-            p.set_muted(!on || covered || !self.visible);
+            // Battery Saver shows it still. One that has never moved has no picture yet, so it runs up to its first.
+            let first = self.visible && self.saver() && !self.headless && p.presented_time().is_none();
+            p.set_muted(!on || covered || !self.visible || self.saver());
             p.set_volume((vol * vol * vol) as f32);
-            if run || (on && self.visible && !covered) { if !p.is_playing() { p.play(); } } else { p.pause(); }
+            if first || run || (on && self.visible && !covered && !self.saver()) { if !p.is_playing() { p.play(); } } else { p.pause(); }
         }
         if let Some(v) = &self.play.video { if self.play.playing && self.visible && !self.saver() { v.play(); } else { v.pause(); } }
         self.feed_viz();
@@ -285,7 +289,7 @@ impl S {
     pub fn vol(&self) -> f64 { m::audio(self.d())["volume"].as_f64().unwrap_or(0.5) }
     pub fn loop_mode(&self) -> &str { match s(m::audio(self.d()), "loopMode") { "" => "off", x => x } }
     pub fn song(&self) -> Option<&Value> { m::track(self.d(), &self.play.id) }
-    pub fn song_video_on(&self) -> bool { self.play.video.is_some() && self.pref_on("songVideo", true) && self.bar_shown() }
+    pub fn song_video_on(&self) -> bool { self.play.video.is_some() && self.pref_on("songVideo", true) && self.bar_shown() && !self.saver() }
     pub fn bar_shown(&self) -> bool { !self.pref_on("barHidden", false) && self.song().is_some() }
     /// Whether the song's film has a picture to show. Drawn sooner, it flashes an empty frame.
     pub fn film_shown(&self) -> bool { self.song_video_on() && self.play.film_on }
@@ -402,13 +406,34 @@ impl S {
         self.wall_state();
     }
     /// Tells the visualiser what is playing and how it should look.
+    /// The two strongest colours of the playing song's cover. None while it loads, or without a cover.
+    pub fn song_tones(&self) -> Option<[rune_kit::Hsv; 2]> {
+        let rel = s(self.song()?, "thumbAssetPath").to_string();
+        let key = format!("{rel}-{}", self.stamp.get(&rel).unwrap_or(&0));
+        if let Some((k, v)) = &*self.tones.borrow() { if *k == key { return *v; } }
+        self.pic(&rel, 120.0)?;
+        let at = self.store.resolve(&rel)?.join(format!("120-{}", self.stamp.get(&rel).unwrap_or(&0)));
+        let (w, h, px) = self.pics.borrow().get(&at)?.to_rgba()?;
+        let v = crate::tones::from_cover(w, h, &px);
+        *self.tones.borrow_mut() = Some((key, v));
+        v
+    }
+    /// The visualiser's two colours.
+    pub fn viz_tones(&self, o: &Value, t: &theme::T) -> (rune::Color, rune::Color) {
+        match s(o, "color") {
+            "white" => (rune::Color::WHITE.alpha(0.7), rune::Color::WHITE), "wall" | "glass" => (rune::Color::WHITE, rune::Color::WHITE),
+            "custom" => (theme::hex(s(o, "c0")).unwrap_or(t.accent), theme::hex(s(o, "c1")).unwrap_or(t.accent2)),
+            "song" => self.song_tones().map_or((t.accent, t.accent2), |[a, b]| (theme::hex(&a.hex()).unwrap_or(t.accent), theme::hex(&b.hex()).unwrap_or(t.accent2))),
+            _ => (t.accent, t.accent2),
+        }
+    }
     pub fn feed_viz(&self) {
         if self.headless { return; }
         let o = self.viz();
         let t = self.theme(true);
         let v = self.vol();
         let ring = s(&o, "style").to_string();
-        let (c0, c1) = match s(&o, "color") { "white" => (rune::Color::WHITE.alpha(0.7), rune::Color::WHITE), "wall" | "glass" => (rune::Color::WHITE, rune::Color::WHITE), "custom" => (theme::hex(s(&o, "c0")).unwrap_or(t.accent), theme::hex(s(&o, "c1")).unwrap_or(t.accent2)), _ => (t.accent, t.accent2) };
+        let (c0, c1) = self.viz_tones(&o, &t);
         let path = self.song().and_then(|x| self.store.resolve(s(x, "assetPath"))).map(|p| p.to_string_lossy().into_owned());
         let wall = self.prefs["wallSound"].clone();
         let wall_on = wall["on"] == json!(true) && wall["viz"] == json!(true) && !self.play.playing && !self.song_video_on();
@@ -453,7 +478,7 @@ impl S {
         self.dir = if page > self.page { 1 } else { -1 };
         crate::ui::kit::whoosh(self.dir as f32);
         self.page = page;
-        self.menu = None;
+        self.menu = None; self.cursor = None;
         self.sub_draft = None;
         self.set_pref("page", json!(page));
     }
@@ -468,7 +493,10 @@ impl S {
     pub fn tick(&mut self, pos: Option<f64>, tx: &mut Tx) -> bool {
         self.tick_n += 1;
         if self.visible && !self.play.playing && self.prefs["wallSound"]["viz"] == json!(true) { if let Some(p) = self.wall.as_ref().and_then(|w| w.player.as_ref()) { viz::wall_clock(p.time(), p.duration().unwrap_or(0.0)); } }
-        let mut redraw = self.tick_song(pos, tx) | self.tick_film();
+        if self.saver() && self.visible && self.wall.as_ref().and_then(|w| w.player.as_ref()).is_some_and(|p| p.is_playing() && p.presented_time().is_some()) { self.wall_state(); }
+        // a song's colours come once its cover is read
+        if s(&self.prefs["viz"], "color") == "song" && !self.headless { let had = self.tones.borrow().as_ref().map(|x| x.0.clone()); self.song_tones(); if self.tones.borrow().as_ref().map(|x| x.0.clone()) != had { self.feed_viz(); } }
+        let mut redraw = self.tick_song(pos, tx) | self.tick_film() | crate::ui::menus::sweep();
         let now = Utc::now();
         if self.dirty && self.save_at.is_some_and(|t| t <= Instant::now()) { self.flush(); }
         if now.timestamp() == self.last_sec { return redraw; }

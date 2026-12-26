@@ -151,38 +151,6 @@ fn guide_view(g: &Guide) -> El {
         .transition(Transition::offset(0.0, -40.0).combined(Transition::opacity())).transition_motion(Spring::new(0.5, 0.2), Spring::new(0.25, 0.0)))
 }
 
-// ───────── keys ─────────
-/// Every shortcut. Typing in a field, or an open window or menu, keeps its keys.
-pub fn keys(s: &mut S, e: &KeyEvent, tx: &mut Tx) -> bool {
-    if e.mods.cmd || matches!(e.key, Key::Command(_)) {
-        let c = match &e.key { Key::Command(c) => *c, Key::Text(t) => t.chars().next().unwrap_or(' '), _ => return false };
-        match c {
-            '1'..='7' if s.modal.is_none() => s.go(c as usize - '1' as usize),
-            '=' | '+' => s.zoom(1), '-' => s.zoom(-1), '0' => s.zoom(0),
-            'w' | 'h' | 'q' => hide(s, tx), _ => return false,
-        }
-        return true;
-    }
-    if s.placing.is_some() { match e.key { Key::Escape => s.placed(false), Key::Enter => s.placed(true), _ => return false } return true; }
-    if e.key == Key::Escape && s.menu.is_none() && s.modal.is_none() {
-        if s.focus_view { s.focus_view = false; return true; }
-        if s.corners() { s.set_corners(false); return true; }
-        if s.full { s.full = false; tx.set_full_screen(false); return true; }
-    }
-    if s.modal.is_some() || s.menu.is_some() || e.mods.ctrl || e.mods.alt || tx.focused().is_some_and(|k| k.rsplit('/').next().is_some_and(|k| k.starts_with("in-"))) { return false; }
-    let sh = e.mods.shift;
-    match &e.key {
-        Key::Text(t) if t == " " || t.eq_ignore_ascii_case("k") => { let p = s.play.playing; s.set_playing(!p, tx); }
-        Key::Text(t) if t.eq_ignore_ascii_case("f") => if sh || t == "F" { s.full = !s.full; tx.set_full_screen(s.full); } else { s.focus_view = !s.focus_view; },
-        Key::Text(t) if t.eq_ignore_ascii_case("c") => { let c = s.corners(); s.set_corners(!c); }
-        Key::Left => if sh { s.step(-1, false, tx) } else { let p = s.play.pos - 10.0; s.seek_to(p) },
-        Key::Right => if sh { s.step(1, false, tx) } else { let p = s.play.pos + 10.0; s.seek_to(p) },
-        Key::Up | Key::Down => { let d = if e.key == Key::Up { 1 } else { -1 }; if sh { let n = (s.page as i64 - d).clamp(0, PAGES.len() as i64 - 1); s.go(n as usize) } else { let v = s.vol() + 0.05 * d as f64; s.set_vol(v) } }
-        _ => return false,
-    }
-    true
-}
-#[allow(unused)] fn _h() { hex(""); }
 
 /// The Dock's Quit, and utilities that quit apps without a window, only send it to the menu bar.
 /// Its own Quit, a log out and a shutdown really end it.

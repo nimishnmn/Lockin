@@ -58,10 +58,11 @@ fn hero(s: &S, t: &T, day: &m::Usage, w: f32, k: &Kit) -> El {
         .child(row().w_full().px(if slim { 22.0 } else { 38.0 }).py(if slim { 24.0 } else { 32.0 }).gap(24.0).center_y().child(left).child(gauge))
 }
 
-pub fn open_rule_menu(s: &mut S, app: &str, e: PointerEvent) {
+pub fn open_rule_menu(s: &mut S, app: &str, e: PointerEvent) { rule_menu(s, app, e.window_x, e.window_y) }
+pub fn rule_menu(s: &mut S, app: &str, x: f32, y: f32) {
     let cur = m::rule(s.d(), app).to_string();
     let mk = |id: &'static str, label: &'static str, ic: &'static str| { let a = app.to_string(); item(ic, label, move |s, _| { m::set_rule(&mut s.store.data, &a, id); crate::state::reset_alert(); s.save(); }).on(cur == id) };
-    s.open_menu(e.window_x, e.window_y, app, vec![mk("productive", "Productive", "zap"), mk("unproductive", "Unproductive", "alert"), mk("neutral", "Neutral", "circle")]);
+    s.open_menu(x, y, app, vec![mk("productive", "Productive", "zap"), mk("unproductive", "Unproductive", "alert"), mk("neutral", "Neutral", "circle")]);
 }
 
 fn focus(s: &S, t: &T, u: &m::Usage, edges: &[chrono::DateTime<Local>], labels: &[String], range: &str) -> El {

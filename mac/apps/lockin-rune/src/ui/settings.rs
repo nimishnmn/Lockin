@@ -19,6 +19,7 @@ impl S {
         let v = [("msg", st(&self.store.data["settings"], "alertMessage").to_string()), ("stop", st(&self.store.data["settings"], "alertStopButtonLabel").into()), ("bt", st(&b, "title").into()), ("bx", st(&b, "text").into())];
         for (k, x) in v { self.fields.insert(k, TextEdit::new(x)); }
         if self.set_mode_tab.is_empty() { self.set_mode_tab = self.mode().into(); }
+        if i == 1 { self.hold_end(0); }
         if i == 6 { let d = self.backup_dir(); job(move || backup::list(&d), |s, l, _| s.backups = l); }
         if i == 5 { self.login_item = rune::login_item::status_with(&crate::shell::login()).is_enabled(); }
         self.modal = Some(Modal::Settings(i));
@@ -140,7 +141,7 @@ impl S {
 
 pub fn view(s: &S, t: &T, w: f32) -> El {
     let n = if w > 1080.0 { 3 } else if w > 700.0 { 2 } else { 1 };
-    let tiles: Vec<El> = TILES.iter().enumerate().map(|(i, (ic, name))| rise(press(card(t).key(format!("tile-{i}")).grow(1.0).flex_basis(0.0).min_w(0.0).h(124.0).padding(20.0).justify_between().hover_scale(1.015).hover_border(t.accent.alpha(0.5))
+    let tiles: Vec<El> = TILES.iter().enumerate().map(|(i, (ic, name))| rise(press(mark(card(t), s, t, &i.to_string(), 24.0 * t.round).key(format!("tile-{i}")).grow(1.0).flex_basis(0.0).min_w(0.0).h(124.0).padding(20.0).justify_between().hover_scale(1.015).hover_border(t.accent.alpha(0.5))
         .child(row().w_full().justify_between().child(row().size(42.0, 42.0).radius(13.0).center().fill(t.accent.alpha(0.16)).border(1.0, t.accent.alpha(0.24)).child(icon(ic, 20.0, t.ink))).child(icon("right", 16.0, t.faint)))
         .child(line(*name, t.d(16.5, 600.0), t.text)), name, move |s, _| s.open_settings(i)), i + 1, t)).collect();
     let mut grid = still(col()).w_full().gap(16.0);
@@ -163,11 +164,12 @@ pub fn window(s: &S, t: &T, i: usize) -> (El, f32) {
 fn colour(s: &S, t: &T, k: &'static str, name: &str, cur: String, set: impl Fn(&mut S, String) + Clone + 'static) -> El {
     let kit = Kit::from_palette(rune_kit::PaletteSeed { bg: t.bg2, fg: t.text, accent: t.accent });
     let open = s.picking == k;
+    let c2 = cur.to_lowercase();
     let well = row().key(format!("pc-{k}")).h(34.0).px(6.0).pr(13.0).gap(9.0).radius(17.0).center().fill(t.item).hover_fill(t.item_hi).border(1.0, t.line)
         .child(el().size(22.0, 22.0).radius(11.0).fill(crate::theme::hex(&cur).unwrap_or(t.accent)).border(1.0, Color::WHITE.alpha(0.3))).child(tx(cur.clone(), t.m(12.0), t.text));
     let wheel = open.then(|| row().w_full().justify_center().py(6.0).child(ColorPicker::new(s.hsv.filter(|h| h.hex().eq_ignore_ascii_case(&cur)).unwrap_or_else(|| hsv(&cur))).size(300.0, 140.0)
-        .swatches(["#ff2600", "#fb923c", "#fbbf24", "#42d392", "#22d3ee", "#60a5fa", "#a78bfa", "#f472b6", "#f5f5f7"].map(hsv)).on_change(move |s: &mut S, h, _| { s.hsv = Some(h); set(s, h.hex()); }).build(&kit)));
-    col().w_full().gap(8.0).child(lab(t, name, press(well, name, move |s, _| s.picking = if s.picking == k { "" } else { k }))).child(el().w_full().animated_height_auto(open, SOFT).children(wheel))
+        .swatches(["#ff2600", "#fb923c", "#fbbf24", "#42d392", "#22d3ee", "#60a5fa", "#a78bfa", "#f472b6", "#f5f5f7"].map(hsv)).hex_field(&s.hex, |s: &mut S| &mut s.hex).on_change(move |s: &mut S, h, _| { s.hsv = Some(h); set(s, h.hex()); }).build(&kit)));
+    col().w_full().gap(8.0).child(lab(t, name, press(well, name, move |s, _| { s.picking = if s.picking == k { "" } else { k }; s.hex = TextEdit::new(c2.clone()); }))).child(el().w_full().animated_height_auto(open, SOFT).children(wheel))
 }
 fn appearance(s: &S, t: &T) -> El {
     let md = s.set_mode_tab.clone();
@@ -270,6 +272,60 @@ fn engine(o: &Value, t: &T) -> El {
     }
     c
 }
+/// Gradients to start from. Names and colours from uiGradients (MIT) and a few neon pairs.
+const BLENDS: [(&str, &str, &str); 30] = [
+    ("Vice City", "#3494e6", "#ec6ead"), ("Neon Life", "#b3ffab", "#12fff7"), ("Timber", "#fc00ff", "#00dbde"), ("Cosmic Fusion", "#ff00cc", "#333399"),
+    ("Ibiza Sunset", "#ee0979", "#ff6a00"), ("Bloody Mary", "#ff512f", "#dd2476"), ("Miaka", "#fc354c", "#0abfbc"), ("Azure Pop", "#ef32d9", "#89fffd"),
+    ("Sweet Morning", "#ff5f6d", "#ffc371"), ("Back to Earth", "#00c9ff", "#92fe9d"), ("Electric Violet", "#4776e6", "#8e54e9"), ("Kyoto", "#c21500", "#ffc500"),
+    ("Shore", "#70e1f5", "#ffd194"), ("Rose Water", "#e55d87", "#5fc3e4"), ("Endless River", "#43cea2", "#185a9d"), ("Ali", "#ff4b1f", "#1fddff"),
+    ("Sherbert", "#f79d00", "#64f38c"), ("Mojito", "#1d976c", "#93f9b9"), ("Purple Love", "#cc2b5e", "#753a88"), ("Tonight", "#4568dc", "#b06ab3"),
+    ("Night Drive", "#ff2a6d", "#05d9e8"), ("Synthwave", "#ff007c", "#ff9f1c"), ("Ultraviolet", "#8a2be2", "#00ffff"), ("Laser", "#3a0ca3", "#f72585"),
+    ("Ember", "#ff3d00", "#ffd54a"), ("Ice", "#e0f7ff", "#4fa8ff"), ("Gold", "#ffb300", "#fff1b8"), ("Silver", "#8e9eab", "#f5f7fa"), ("Lagoon", "#5433ff", "#20bdff"), ("Candy", "#d3959b", "#bfe6ba"),
+];
+/// The custom gradient: its two ends, the picker for the one in hand, and gradients to start from.
+fn blend(s: &S, t: &T, o: &Value) -> El {
+    let two = |k: &str, d: Color| Some(st(o, k)).filter(|x| !x.is_empty()).map(str::to_lowercase).unwrap_or_else(|| Hsv::from_color(d).hex());
+    let ends = [two("c0", t.accent), two("c1", t.accent2)];
+    let k = if s.picking == "c1" { 1 } else { 0 };
+    let col_of = |h: &str| theme::hex(h).unwrap_or(t.accent);
+    let bar = |a: &str, b: &str| el().linear_gradient(std::f32::consts::FRAC_PI_2, [(0.0, col_of(a)), (1.0, col_of(b))]);
+    let stop = |i: usize| {
+        let on = i == k;
+        press(row().key(format!("bl-{i}")).size(34.0, 34.0).radius(17.0).center().fill(col_of(&ends[i])).border(if on { 3.0 } else { 1.5 }, if on { Color::WHITE } else { Color::WHITE.alpha(0.55) }).shadow(3.0, 10.0, Color::BLACK.alpha(0.35)).hover_scale(1.08), if i == 0 { "First colour" } else { "Second colour" }, move |s, _| s.hold_end(i)).checked(on)
+    };
+    let strip = row().w_full().h(54.0).px(10.0).radius(27.0).justify_between().center_y().linear_gradient(std::f32::consts::FRAC_PI_2, [(0.12, col_of(&ends[0])), (0.88, col_of(&ends[1]))]).border(1.0, t.line).child(stop(0)).child(stop(1));
+    let kit = Kit::from_palette(rune_kit::PaletteSeed { bg: t.bg2, fg: t.text, accent: t.accent });
+    let now = s.hsv.filter(|h| h.hex().eq_ignore_ascii_case(&ends[k])).unwrap_or_else(|| hsv(&ends[k]));
+    let mut from: Vec<Hsv> = s.song_tones().map(|x| x.to_vec()).unwrap_or_default();
+    from.extend(["#ff2a6d", "#ff6a00", "#ffc371", "#64f38c", "#12fff7", "#3494e6", "#8e54e9", "#f5f5f7"].map(hsv));
+    let picker = row().w_full().justify_center().child(ColorPicker::new(now).size(590.0, 150.0).swatches(from).hex_field(&s.hex, |s: &mut S| &mut s.hex)
+        .on_change(move |s: &mut S, h, _| { s.hsv = Some(h); s.viz_set(["c0", "c1"][k], json!(h.hex())); }).build(&kit));
+    let tools = row().w_full().gap(8.0).flex_wrap()
+        .children(s.song_tones().map(|x| btn(t, "bl-song", "music", "From this song", false, move |s, _| s.wear_blend(&x[0].hex(), &x[1].hex()))))
+        .child({ let e = ends.clone(); btn(t, "bl-swap", "shuffle", "Swap", false, move |s, _| s.wear_blend(&e[1], &e[0])) })
+        .child({ let e = ends.clone(); btn(t, "bl-save", "plus", "Save", false, move |s, tx| { let mut l = s.pref("vizMine").as_array().cloned().unwrap_or_default(); let v = json!([e[0], e[1]]); if !l.contains(&v) { l.insert(0, v); l.truncate(12); s.set_pref("vizMine", json!(l)); } s.toast("Saved to your gradients", tx); }) });
+    let tile = |key: String, name: &str, a: &str, b: &str| {
+        let on = ends[0].eq_ignore_ascii_case(a) && ends[1].eq_ignore_ascii_case(b);
+        let (a2, b2) = (a.to_string(), b.to_string());
+        press(col().key(key).gap(6.0).items_center().child(bar(a, b).w_full().h(38.0).radius(12.0).border(if on { 2.5 } else { 1.0 }, if on { t.text } else { t.line })).child(line(name, t.f(11.0, 600.0), if on { t.text } else { t.muted })), name, move |s, _| s.wear_blend(&a2, &b2)).checked(on)
+    };
+    let mine: Vec<Value> = s.pref("vizMine").as_array().cloned().unwrap_or_default();
+    let mut own: Vec<El> = mine.iter().enumerate().map(|(i, v)| tile(format!("bm-{i}"), &format!("Mine {}", i + 1), v[0].as_str().unwrap_or("#fff"), v[1].as_str().unwrap_or("#fff"))
+        .child(el().pin(Some(3.0), Some(3.0), None, None).child(ghost_btn(t, &format!("bm-x-{i}"), "x", "Forget this gradient", 18.0, Color::WHITE.alpha(0.85), move |s, _| { let mut l = s.pref("vizMine").as_array().cloned().unwrap_or_default(); if i < l.len() { l.remove(i); } s.set_pref("vizMine", json!(l)); })))).collect();
+    let mut all: Vec<El> = BLENDS.iter().enumerate().map(|(i, (n, a, b))| tile(format!("bp-{i}"), n, a, b)).collect();
+    col().w_full().gap(15.0).child(strip).child(picker).child(tools).children((!own.is_empty()).then(|| sec(t, "Yours").child(rows_of(&mut own, 6)))).child(sec(t, "Gradients").child(rows_of(&mut all, 6)))
+}
+impl S {
+    /// Takes one end of the custom gradient in hand.
+    fn hold_end(&mut self, i: usize) {
+        self.picking = ["c0", "c1"][i];
+        let t = self.theme(true);
+        let h = Some(st(&self.viz(), self.picking).to_string()).filter(|x| !x.is_empty()).map_or_else(|| Hsv::from_color([t.accent, t.accent2][i]), |x| hsv(&x));
+        self.hsv = Some(h);
+        self.hex = TextEdit::new(h.hex());
+    }
+    fn wear_blend(&mut self, a: &str, b: &str) { self.set_in("viz", "c0", json!(a)); self.viz_set("c1", json!(b)); let i = (self.picking == "c1") as usize; self.hold_end(i); }
+}
 fn player(s: &S, t: &T) -> El {
     let o = s.viz();
     let on = o["on"] != json!(false);
@@ -280,10 +336,13 @@ fn player(s: &S, t: &T) -> El {
     if on {
         c = c.child(sec(t, "Preset").child(row().w_full().flex_wrap().gap(8.0).children(viz::STYLES.iter().map(|x| chip(t, &format!("vs-{}", x.id), x.name, x.id == id, move |s, _| s.viz_set("style", json!(x.id))))))).child(engine(&o, t)).child(sec(t, "Effect").child(row().w_full().flex_wrap().gap(8.0).children(viz::EFFECTS.iter().filter(|x| !matches!(x.0, "peaks" | "trails") || sty.peaks).map(|(k, n)| { let k = *k; chip(t, &format!("vx-{k}"), n, st(&o, "fx") == k, move |s, _| s.viz_set("fx", json!(k))) }))))
             .child(lab(t, "Where it draws", seg(t, "vlay", &opts(&[("back", "Behind panels"), ("front", "In front")]), st(&o, "layer"), |s, v, _| s.viz_set("layer", json!(v)))))
-            .child(lab(t, "Colour", seg(t, "vcol", &opts(&[("accent", "Theme"), ("wall", "Wallpaper"), ("glass", "Glass"), ("white", "White"), ("custom", "Custom")]), Some(st(&o, "color")).filter(|x| !x.is_empty()).unwrap_or("accent"), |s, v, _| s.viz_set("color", json!(v)))));
-        let two = |k: &str, d: Color| o[k].as_str().map(str::to_string).unwrap_or_else(|| rune_kit::Hsv::from_color(d).hex());
+            .child(lab(t, "Colour", seg(t, "vcol", &opts(&[("song", "Song"), ("sound", "Sound"), ("accent", "Theme"), ("wall", "Wallpaper"), ("glass", "Glass"), ("white", "White"), ("custom", "Custom")]), Some(st(&o, "color")).filter(|x| !x.is_empty()).unwrap_or("accent"), |s, v, _| { s.viz_set("color", json!(v)); if v == "custom" { s.hold_end(0) } })));
         c = match st(&o, "color") {
-            "custom" => c.child(colour(s, t, "c0", "First colour", two("c0", t.accent), |s, h| s.viz_set("c0", json!(h)))).child(colour(s, t, "c1", "Second colour", two("c1", t.accent2), |s, h| s.viz_set("c1", json!(h)))),
+            "custom" => c.child(blend(s, t, &o)),
+            "song" => { let [a, b] = s.song_tones().map_or([t.accent, t.accent2], |x| x.map(|h| theme::hex(&h.hex()).unwrap_or(t.accent)));
+                c.child(row().w_full().h(54.0).px(10.0).gap(13.0).radius(18.0).center_y().fill(t.item).border(1.0, t.line).child(art(t, s.song().and_then(|x| s.pic(st(x, "thumbAssetPath"), 120.0)), 36.0, 10.0, "music", t.accent))
+                    .child(line(if s.song_tones().is_some() { "Taken from the cover" } else { "No cover, so theme colours" }, t.f(12.5, 550.0), t.muted).grow(1.0)).child(el().key(format!("tones-{a:?}")).w(150.0).h(26.0).radius(13.0).linear_gradient(std::f32::consts::FRAC_PI_2, [(0.0, a), (1.0, b)]).transition(rune::Transition::opacity()))) }
+            "sound" => c.child(row().w_full().h(54.0).px(14.0).gap(13.0).radius(18.0).center_y().fill(t.item).border(1.0, t.line).child(tx("Bass", t.f(12.5, 550.0), t.muted)).child(el().grow(1.0).h(26.0).radius(13.0).linear_gradient(std::f32::consts::FRAC_PI_2, [0.0, 0.2, 0.4, 0.6, 0.8, 1.0].map(|x: f32| (x, theme::hex(&Hsv { h: (350.0 + x * 290.0) % 360.0, s: 0.74, v: 1.0 }.hex()).unwrap_or(t.accent))))).child(tx("Treble", t.f(12.5, 550.0), t.muted))),
             "wall" => c.child(field_slider(t, "vmix", "Colour spread", format!("{:.0}%", o["mix"].as_f64().unwrap_or(100.0)), o["mix"].as_f64().unwrap_or(100.0), 0.0, 100.0, 1.0, |s, v, _, _| s.viz_set("mix", json!(v))))
                 .child(field_slider(t, "vthr", "Ignore darker than", format!("{:.0}%", o["thr"].as_f64().unwrap_or(35.0)), o["thr"].as_f64().unwrap_or(35.0), 0.0, 95.0, 1.0, |s, v, _, _| s.viz_set("thr", json!(v)))),
             "glass" => c.child(field_slider(t, "vrefr", "Refraction", format!("{:.0}%", o["refr"].as_f64().unwrap_or(50.0)), o["refr"].as_f64().unwrap_or(50.0), 0.0, 100.0, 1.0, |s, v, _, _| s.viz_set("refr", json!(v)))),
@@ -320,11 +379,16 @@ fn player(s: &S, t: &T) -> El {
         for (k, n, lo, hi, step, u) in viz::SHARED { if viz::uses(&id, k) && !(viz::classic(k) && beating) { let v = o[k].as_f64().unwrap_or(lo); all = all.child(field_slider(t, &format!("vg-{k}"), n, show(v, u), v, lo, hi, step, move |s, v, _, _| s.viz_set(k, json!(v)))); } }
         c = c.child(all.child(row().child(btn(t, "viz-reset", "restore", "Reset visualiser", false, |s, _| { let keep = s.viz()["style"].clone(); s.set_pref("viz", json!({"style": keep})); s.feed_viz(); }))));
     }
-    c.child(rule(t)).child(sec(t, "Shortcuts").child(shortcuts(t)))
+    c.child(rule(t)).child(sec(t, "Shortcuts").child(shortcut_list(t, crate::keys::ALL[0].1)))
 }
-fn shortcuts(t: &T) -> El {
-    let k = [("Space  K", "Play or pause"), ("←  →", "Back or forward 10 seconds"), ("⇧←  ⇧→", "Previous or next song"), ("↑  ↓", "Volume"), ("⇧↑  ⇧↓", "Change page"), ("⌘1 – ⌘7", "Go to a page"), ("C", "Corner view"), ("F", "Just the wallpaper"), ("⇧F", "Fill the screen"), ("⌘+  ⌘−  ⌘0", "Interface size")];
-    col().w_full().gap(7.0).children(k.map(|(a, b)| row().w_full().gap(14.0).center_y().child(row().w(118.0).child(row().h(26.0).px(10.0).radius(8.0).center().fill(t.item_hi).border(1.0, t.line).child(tx(a, t.f(12.0, 650.0), t.text)))).child(tx(b, t.f(13.0, 500.0), t.muted))))
+fn shortcut_list(t: &T, k: &[(&str, &str)]) -> El {
+    col().w_full().gap(7.0).children(k.iter().map(|(a, b)| row().w_full().gap(12.0).center_y().child(row().w(112.0).gap(4.0).child(row().h(25.0).px(9.0).radius(8.0).center().fill(t.item_hi).border(1.0, t.line).child(tx(*a, t.f(12.0, 650.0), t.text)))).child(tx(*b, t.f(12.5, 500.0), t.muted).wrap().shrink())))
+}
+/// Every shortcut, in two columns.
+pub fn shortcuts(t: &T, two: bool) -> El {
+    let g = |i: usize| { let (n, k) = crate::keys::ALL[i]; col().w_full().gap(11.0).child(cap(t, n)).child(shortcut_list(t, k)) };
+    if !two { return col().w_full().gap(20.0).children((0..5).map(g)); }
+    row().w_full().gap(26.0).items_start().child(col().grow(1.0).flex_basis(0.0).min_w(0.0).gap(22.0).child(g(0)).child(g(2))).child(col().grow(1.0).flex_basis(0.0).min_w(0.0).gap(22.0).child(g(1)).child(g(3)).child(g(4)))
 }
 /// Sound file, volume, and a play button: the alert and the bell share it.
 fn sound(t: &T, v: &Value, none: &'static str, pick: impl Fn(&mut S, &mut Tx) + 'static, clear: impl Fn(&mut S, &mut Tx) + 'static, vol: impl Fn(&mut S, f64) + 'static, test: impl Fn(&mut S, &mut Tx) + 'static) -> El {
@@ -387,7 +451,7 @@ fn data(s: &S, t: &T) -> El {
         .child(rule(t)).child(sec(t, "Backup by hand").child(row().w_full().flex_wrap().gap(8.0).child(btn(t, "bh", "upload", "Save a backup", false, |s, _| { let a = [420.0, 320.0]; s.open_menu(a[0], a[1], "Backup", vec![item("database", "Everything, with songs and pictures", |s, tx| s.backup_now(true, tx)), item("list", "Data only", |s, tx| s.backup_now(false, tx))]) })).child(btn(t, "rs", "restore", "Restore a backup", false, |s, tx| s.pick_file(tx, "Choose a backup", "Zip", &["zip"], |s, p, _| s.restore(p)))))).child(rule(t)).child(auto)
 }
 
-pub fn about(s: &S, t: &T) -> El {
+pub fn about(s: &S, t: &T, w: f32) -> El {
     let _ = (NEUTRAL, documents());
     let fact = |ic: &str, a: &str, b: String| glass(row(), t, t.panel, 18.0).grow(1.0).flex_basis(0.0).min_w(164.0).padding(16.0).gap(12.0).center_y().child(icon(ic, 18.0, t.ink)).child(col().grow(1.0).min_w(0.0).child(tx(a, t.f(11.5, 550.0), t.muted)).child(line(b, t.f(13.5, 650.0), t.text)));
     let hero = card(t).matched("c-6a").w_full().padding(40.0).gap(14.0).items_center().child(row().size(92.0, 92.0).radius(28.0).continuous_corners().center().gradient(t.accent.mix(Color::WHITE, 0.16), t.accent).shadow(16.0, 44.0, t.accent.alpha(0.45)).child(icon_w("target", 46.0, 1.8, t.on_accent)))
@@ -401,5 +465,5 @@ pub fn about(s: &S, t: &T) -> El {
     let link = |k: &str, ic: &str, l: &str, u: &'static str| btn(t, k, ic, l, false, move |_, tx| { let _ = tx.open_url(u); });
     let online = words("ab-on", "star", "Find lockin' Online", "You can follow the project, check updates, and open the public pages for lockin' right from here.").child(row().gap(10.0).child(link("ab-gh", "code", "GitHub", "https://github.com/nimishnmn/Lockin")).child(link("ab-web", "globe", "Website", "https://nimishnmn.github.io/lockinweb/")));
     let words = still(col()).w_full().gap(16.0).child(rise(me, 4, t)).child(two).child(row().w_full().child(rise(online, 7, t)));
-    scroller("about-scroll").h_full().child(still(col()).w_full().max_w(820.0).self_center().px(28.0).pt(34.0).pb(140.0).gap(16.0).child(rise(hero, 0, t)).child(facts).child(words).child(rise(card(t).w_full().padding(24.0).gap(14.0).child(tx("Shortcuts", t.d(17.0, 600.0), t.text)).child(shortcuts(t)), 8, t)))
+    scroller("about-scroll").h_full().child(still(col()).w_full().max_w(820.0).self_center().px(28.0).pt(34.0).pb(140.0).gap(16.0).child(rise(hero, 0, t)).child(facts).child(words).child(rise(card(t).w_full().padding(24.0).gap(14.0).child(tx("Shortcuts", t.d(17.0, 600.0), t.text)).child(shortcuts(t, w > 700.0)), 8, t)))
 }

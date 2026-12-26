@@ -14,12 +14,12 @@ pub enum Modal {
     Task(Box<TaskForm>), Event(Box<EventForm>),
     Prompt { title: String, label: String, edit: TextEdit, ok: String, f: Ask },
     Confirm { title: String, body: String, ok: String, f: Do },
-    Settings(usize), Songs(String), YouTube, Analytics { span: &'static str, at: chrono::NaiveDate },
+    Settings(usize), Songs(String), YouTube, Keys, Analytics { span: &'static str, at: chrono::NaiveDate },
 }
 impl Modal {
     pub fn prompt(title: &str, label: &str, start: &str, ok: &str, f: impl Fn(&mut S, &str, &mut Tx) -> bool + 'static) -> Modal { let mut e = TextEdit::new(start); e.anchor = 0; Modal::Prompt { title: title.into(), label: label.into(), edit: e, ok: ok.into(), f: Rc::new(f) } }
     pub fn confirm(title: impl Into<String>, body: &str, ok: &str, f: impl Fn(&mut S, &mut Tx) + 'static) -> Modal { Modal::Confirm { title: title.into(), body: body.into(), ok: ok.into(), f: act(f) } }
-    fn id(&self) -> String { match self { Modal::Task(_) => "task".into(), Modal::Event(_) => "event".into(), Modal::Prompt { title, .. } => format!("prompt-{title}"), Modal::Confirm { title, .. } => format!("confirm-{title}"), Modal::Settings(i) => format!("set-{i}"), Modal::Songs(_) => "songs".into(), Modal::YouTube => "yt".into(), Modal::Analytics { .. } => "ana".into() } }
+    fn id(&self) -> String { match self { Modal::Task(_) => "task".into(), Modal::Event(_) => "event".into(), Modal::Prompt { title, .. } => format!("prompt-{title}"), Modal::Confirm { title, .. } => format!("confirm-{title}"), Modal::Settings(i) => format!("set-{i}"), Modal::Songs(_) => "songs".into(), Modal::YouTube => "yt".into(), Modal::Keys => "keys".into(), Modal::Analytics { .. } => "ana".into() } }
 }
 
 impl S {
@@ -89,6 +89,7 @@ pub fn view(s: &S, t: &T, w: f32, h: f32) -> Option<El> {
             .child(press(row().key("yes").h(36.0).px(16.0).radius(18.0).center().fill(Color::srgb(0xe5484d)).child(tx(ok.clone(), t.f(13.0, 650.0), Color::WHITE)), ok, move |s, tx| { s.modal = None; f(s, tx); s.save(); }))), 400.0) }
         Modal::Settings(i) => settings::window(s, t, *i),
         Modal::Songs(p) => (tools::song_picker(s, t, p), 480.0), Modal::YouTube => (tools::youtube(s, t), 500.0),
+        Modal::Keys => (col().w_full().gap(20.0).child(tx("Shortcuts", t.d(22.0, 600.0), t.text)).child(settings::shortcuts(t, w > 760.0)), 800.0),
         Modal::Analytics { span, at } => (calendar::analytics(s, t, span, *at), 720.0),
     };
     let wide = wide.min(w - 32.0);

@@ -20,6 +20,15 @@ pub fn start() {
         nap(if short { 1.0 } else { 4.0 });
         if std::env::var_os("LOCKIN2_SELFTEST_TOP").is_some() { ask(|_, _| float()); }
         nap(0.5);
+        if std::env::var_os("LOCKIN2_SELFTEST_SAVER").is_some() {
+            // Battery Saver: the wallpaper has its picture but doesn't move, with or without a song that has a video
+            let see = |s: &S| format!("saver {} wall {:?} song film shown {} playing {}", s.saver(), s.wall.as_ref().and_then(|w| w.player.as_ref()).map(|p| (p.presented_time().is_some(), p.is_playing(), p.time())), s.film_shown(), s.play.playing);
+            say("opened", ask(move |s, _| see(s)).unwrap_or_default());
+            ask(|s, tx| { s.set_vol(0.01); s.set_playing(true, tx) }); nap(2.0); say("song on", ask(move |s, _| see(s)).unwrap_or_default());
+            ask(|s, tx| s.flip_power(tx)); nap(3.0); say("full power", ask(move |s, _| see(s)).unwrap_or_default());
+            ask(|s, tx| s.flip_power(tx)); nap(1.5); say("saver again", ask(move |s, _| see(s)).unwrap_or_default());
+            ask(|s, tx| s.set_playing(false, tx));
+        }
         if std::env::var_os("LOCKIN2_SELFTEST_FILM").is_some() {
             // how the picture passes from the wallpaper to a song, and from one song to the next
             let mut watch = |what: &str| { let from = std::time::Instant::now(); let mut last = String::new(); while from.elapsed().as_secs_f64() < 3.0 {

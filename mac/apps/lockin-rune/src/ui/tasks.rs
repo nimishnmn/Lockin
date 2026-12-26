@@ -104,7 +104,7 @@ fn task_row(s: &S, t: &T, x: &Value, tab: &str, i: usize) -> El {
     let shell = if gone { shell } else { shell.child(el().w_full().clip_rounded(18.0).animated_height_auto(open, SOFT).children(open.then(|| subtasks(s, t, &id, &subs)))) };
     let shell = if s.shake == id { shell.live_offset(s.nudge.smooth(WOBBLE)) } else if s.swipe.as_deref() == Some(&id) { shell.live_offset(&s.drag) } else { shell };
     let under = (s.swipe.as_deref() == Some(&id)).then(|| row().pin(Some(1.0), Some(1.0), Some(1.0), Some(1.0)).radius(18.0).px(22.0).justify_between().center_y().linear_gradient(std::f32::consts::FRAC_PI_2, [(0.0, Color::srgb(OK).alpha(0.32)), (1.0, Color::srgb(BAD).alpha(0.32))]).child(icon("done", 20.0, Color::srgb(OK))).child(icon("trash", 20.0, Color::srgb(BAD))));
-    el().key(format!("task-{id}")).w_full().motion(Spring::new(0.42, 0.14)).children(under).child(rise(shell.key("shell").hover_scale(1.008), i + 2, t))
+    el().key(format!("task-{id}")).w_full().motion(Spring::new(0.42, 0.14)).children(under).child(rise(mark(shell, s, t, &id, 18.0 * t.round).key("shell").hover_scale(1.008), i + 2, t))
         // (no fade here: a fading group would take the frost off the glass inside it)
         .transition(Transition::asymmetric(Transition::offset(0.0, 0.0), Transition::offset(1400.0, 0.0).fade_last(0.02))).transition_motion(Spring::new(0.45, 0.14), Curve::tween(0.24, Easing::EASE_IN))
 }

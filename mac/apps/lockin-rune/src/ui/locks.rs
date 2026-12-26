@@ -19,9 +19,9 @@ pub fn view(s: &S, t: &T, _w: f32) -> El {
         .child(row().w_full().flex_wrap().gap(7.0).center_y().child(tx("Recent", t.f(12.0, 600.0), t.muted)).children(recent.into_iter().map(|a| { let n = a.to_string(); chip(t, &format!("ra-{a}"), a, s.lock_app.text == a, move |s, _| s.lock_app = TextEdit::new(n.clone())) })));
     let list = if locks.is_empty() { card(t).w_full().child(empty(t, "lock", "No locks yet.")) } else { col().w_full().gap(9.0).children(locks.iter().enumerate().map(|(i, l)| {
         let id = st(l, "id").to_string();
-        rise(glass(row(), t, t.panel, 18.0).key(format!("lock-{id}")).w_full().px(16.0).py(13.0).gap(14.0).center_y().motion(SOFT).child(row().size(38.0, 38.0).radius(12.0).center().fill(t.accent.alpha(0.16)).child(icon("lock", 17.0, t.ink))).child(col().w(180.0).min_w(0.0).child(line(st(l, "appName"), t.f(14.0, 650.0), t.text)))
+        rise(mark(glass(row(), t, t.panel, 18.0), s, t, &id, 18.0 * t.round).key(format!("lock-{id}")).w_full().px(16.0).py(13.0).gap(14.0).center_y().motion(SOFT).child(row().size(38.0, 38.0).radius(12.0).center().fill(t.accent.alpha(0.16)).child(icon("lock", 17.0, t.ink))).child(col().w(180.0).min_w(0.0).child(line(st(l, "appName"), t.f(14.0, 650.0), t.text)))
             .child(row().grow(1.0).flex_wrap().gap(6.0).children(st(l, "keyword").split(',').map(str::trim).filter(|x| !x.is_empty()).map(|k| row().h(26.0).px(11.0).radius(13.0).center().fill(t.item_hi).child(tx(k, t.m(11.5), t.text)))))
-            .child(ghost_btn(t, &format!("lx-{id}"), "trash", "Remove lock", 34.0, t.muted, move |s, tx| { m::remove(&mut s.store.data, "customLocks", &id); s.save(); s.toast("Lock removed", tx); })), i + 2, t).transition(slide(12.0).combined(Transition::opacity()))
+            .child(ghost_btn(t, &format!("lx-{id}"), "trash", "Remove lock", 34.0, t.muted, move |s, tx| s.drop_lock(&id, tx))), i + 2, t).transition(slide(12.0).combined(Transition::opacity()))
     })) };
     scroller("locks-scroll").h_full().child(still(col()).w_full().max_w(980.0).self_center().px(28.0).pt(28.0).pb(140.0).gap(18.0).child(rise(heading(t, "Locks", ""), 0, t)).child(rise(form, 1, t)).child(list))
 }
