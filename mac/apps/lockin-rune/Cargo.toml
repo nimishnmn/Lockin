@@ -1,0 +1,38 @@
+[package]
+name = "lockin"
+version = "5.0.0"
+edition = "2024"
+license = "MIT"
+description = "Lockin: goals, tasks, focus music and lock-in mode, native on Rune"
+
+[[bin]]
+name = "lockin"
+path = "src/main.rs"
+
+[dependencies]
+rune = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75", features = ["ogg-audio"] }
+rune-kit = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75" }
+rune-notify = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75" }
+lockin-core = { path = "../../crates/lockin-core" }
+lockin-data = { path = "../../crates/lockin-data" }
+serde_json = { version = "1", features = ["preserve_order"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+base64 = "0.22"
+rodio = { version = "0.21", default-features = false, features = ["playback", "symphonia-all"] }
+symphonia = { version = "0.5.4", default-features = false }
+
+[profile.dev]
+opt-level = 1
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+codegen-units = 4
+lto = "thin"
+opt-level = 3
+strip = "debuginfo"
+
+[workspace]

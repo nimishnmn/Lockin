@@ -37,6 +37,14 @@ pub fn upsert(data: &mut Value, app_name: &str, title: &str, now: DateTime<Utc>,
     true
 }
 
+/// `tag` = comma-separated OR groups, each group = `+`-separated AND terms.
+pub fn lock_matches(tag: &str, title_lower: &str) -> bool {
+    tag.split(',').map(|g| g.trim().to_lowercase()).filter(|g| !g.is_empty()).any(|group| {
+        let terms: Vec<&str> = group.split('+').map(str::trim).filter(|t| !t.is_empty()).collect();
+        !terms.is_empty() && terms.iter().all(|t| title_lower.contains(t))
+    })
+}
+
 /// `maybeNotifyUnproductiveApp`: returns (title, body, is_lockin) when an alert fires.
 pub fn check_rules(
     data: &Value,
@@ -49,20 +57,15 @@ pub fn check_rules(
     let rule = data["appRules"][goal][app_name].as_str().unwrap_or("neutral");
     let title_lower = title.to_lowercase();
     let app_lower = app_name.to_lowercase();
+    // Custom locks (Lockin Lite's rule): the app name matches and ANY of the
+    // comma-separated tags is in the window title; "a + b" needs both words.
     let custom = data["customLocks"].as_array().map_or(false, |locks| {
         locks.iter().any(|lock| {
             let lock_app = lock["appName"].as_str().unwrap_or("").trim().to_lowercase();
             if lock_app.is_empty() || !app_lower.contains(&lock_app) {
                 return false;
             }
-            let words: Vec<String> = lock["keyword"]
-                .as_str()
-                .unwrap_or("")
-                .split(',')
-                .map(|k| k.trim().to_lowercase())
-                .filter(|k| !k.is_empty())
-                .collect();
-            !words.is_empty() && words.iter().all(|k| title_lower.contains(k.as_str()))
+            lock_matches(lock["keyword"].as_str().unwrap_or(""), &title_lower)
         })
     });
     if rule != "unproductive" && !custom {
@@ -77,7 +80,8 @@ pub fn check_rules(
     if prev_key.as_deref() == Some(key.as_str()) || key == *last_alert_key {
         return None;
     }
-    let lockin = data["lockinMode"].as_bool() == Some(true);
+    // A custom lock always blocks (full-screen block screen), like Lite.
+    let lockin = custom || data["lockinMode"].as_bool() == Some(true);
     if !lockin && data["settings"]["alertEnabled"].as_bool() != Some(true) {
         return None;
     }
@@ -88,7 +92,7 @@ pub fn check_rules(
         .filter(|s| !s.is_empty())
         .unwrap_or("Stay locked in. This app is marked unproductive.")
         .to_string();
-    let t = if lockin { format!("Blocked unproductive app: {app_name}") } else { format!("Unproductive app: {app_name}") };
+    let t = if custom { format!("Locked: {app_name}") } else if lockin { format!("Blocked unproductive app: {app_name}") } else { format!("Unproductive app: {app_name}") };
     Some((t, body, lockin))
 }
 
@@ -199,12 +203,16 @@ mod tests {
     }
 
     #[test]
-    fn custom_lock_needs_every_keyword() {
+    fn custom_lock_any_tag_plus_means_and() {
         let mut d = store::default_data();
-        d["customLocks"] = json!([{"id": "1", "appName": "Safari", "keyword": "youtube, shorts"}]);
+        d["customLocks"] = json!([{"id": "1", "appName": "Safari", "keyword": "reels, youtube + shorts"}]);
         let mut key = String::new();
-        d["lockinMode"] = json!(true);
+        // fires even with alerts off and lock-in mode off
         assert!(check_rules(&d, &mut key, "Safari", "YouTube Home", None).is_none());
         assert!(check_rules(&d, &mut key, "Safari", "YouTube Shorts", None).is_some());
+        let mut key = String::new();
+        let hit = check_rules(&d, &mut key, "Safari", "Instagram Reels", None).unwrap();
+        assert!(hit.2, "a custom lock shows the block screen");
+        assert!(check_rules(&d, &mut String::new(), "Chrome", "Instagram Reels", None).is_none());
     }
 }
