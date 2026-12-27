@@ -23,5 +23,5 @@ pub fn view(s: &S, t: &T, _w: f32) -> El {
             .child(row().grow(1.0).flex_wrap().gap(6.0).children(st(l, "keyword").split(',').map(str::trim).filter(|x| !x.is_empty()).map(|k| row().h(26.0).px(11.0).radius(13.0).center().fill(t.item_hi).child(tx(k, t.m(11.5), t.text)))))
             .child(ghost_btn(t, &format!("lx-{id}"), "trash", "Remove lock", 34.0, t.muted, move |s, tx| s.drop_lock(&id, tx))), i + 2, t).transition(slide(12.0).combined(Transition::opacity()))
     })) };
-    scroller("locks-scroll").h_full().child(still(col()).w_full().max_w(980.0).self_center().px(28.0).pt(28.0).pb(140.0).gap(18.0).child(rise(heading(t, "Locks", ""), 0, t)).child(rise(form, 1, t)).child(list))
+    scroller("locks-scroll").h_full().child(still(col()).w_full().max_w(980.0).self_center().px(gutter()).pt(gutter()).pb(below()).gap(18.0).child(rise(heading(t, "Locks", ""), 0, t)).child(rise(form, 1, t)).child(list))
 }

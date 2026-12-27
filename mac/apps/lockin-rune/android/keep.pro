@@ -1,0 +1,3 @@
+-keep class com.epicn.lockin.** { *; }
+-keep class dev.rune.** { *; }
+-dontwarn **

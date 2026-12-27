@@ -30,7 +30,7 @@ pub fn view(s: &S, t: &T, w: f32) -> El {
     let mid = if two { still(row()).w_full().gap(16.0).items_stretch().child(graph.grow(1.0).flex_basis(0.0).min_w(0.0)).child(apps.w(318.0)) } else { still(col()).w_full().gap(16.0).child(graph.w_full()).child(apps.w_full()) };
     let (a, b) = (rise(live(s, t), 7, t), rise(pressure(s, t), 8, t));
     let low = if two { still(row()).w_full().gap(16.0).items_stretch().child(a.grow(1.0).flex_basis(0.0).min_w(0.0)).child(b.grow(1.0).flex_basis(0.0).min_w(0.0)) } else { still(col()).w_full().gap(16.0).child(a.w_full()).child(b.w_full()) };
-    scroller("pulse-scroll").h_full().child(still(col()).w_full().max_w(1320.0).self_center().px(28.0).pt(24.0).pb(130.0).gap(16.0).child(rise(hero(s, t, &day, w, &k), 0, t)).child(cards).child(mid).child(low))
+    scroller("pulse-scroll").h_full().child(still(col()).w_full().max_w(1320.0).self_center().px(gutter()).pt(gutter() - 4.0).pb(below()).gap(16.0).child(rise(hero(s, t, &day, w, &k), 0, t)).children((phone() && !s.trusted && s.pref_on("tracking", true)).then(|| rise(card(t).key("ask").w_full().padding(16.0).gap(12.0).child(row().gap(12.0).center_y().w_full().child(icon("eye", 20.0, t.ink)).child(tx("Turn on “Usage access” for Lockin to see your time in each app.", t.f(13.5, 550.0), t.text).wrap().grow(1.0).flex_basis(0.0))).child(row().w_full().justify_end().child(btn(t, "ask-go", "", "Open settings", true, |s, _| crate::shell::ask_access(s)))), 1, t))).child(cards).child(mid).child(low))
 }
 
 fn hero(s: &S, t: &T, day: &m::Usage, w: f32, k: &Kit) -> El {

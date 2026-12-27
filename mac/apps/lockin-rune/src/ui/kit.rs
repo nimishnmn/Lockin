@@ -39,6 +39,20 @@ pub fn floating(t: &T, r: f32) -> El {
 }
 // ───────── motion ─────────
 struct Scrolled { at: [f32; 2], when: Instant, v: [f32; 2], live: Live<[f32; 2]> }
+// ───────── phones ─────────
+/// What a phone keeps for itself: the camera's edge, its own bar below, the keyboard. All 0 on a computer.
+#[derive(Clone, Copy, Default)]
+pub struct Edge { pub top: f32, pub low: f32, pub keys: f32, pub side: f32, /** what the bottom bars cover */ pub bars: f32 }
+thread_local! { static EDGE: Cell<Edge> = const { Cell::new(Edge { top: 0.0, low: 0.0, keys: 0.0, side: 0.0, bars: 0.0 }) }; }
+pub fn set_edge(e: Edge) { EDGE.set(e) }
+pub fn edge() -> Edge { EDGE.get() }
+pub fn phone() -> bool { crate::os::phone() }
+/// The height of the page buttons at the bottom of a phone.
+pub const TABS: f32 = 60.0;
+/// The space around a page, and what it leaves free below its last card.
+pub fn gutter() -> f32 { if phone() { 16.0 } else { 28.0 } }
+pub fn below() -> f32 { if phone() { edge().bars + 20.0 } else { 140.0 } }
+
 thread_local! {
     /// Which way pages are sliding, how strong the motion blur is (0 = off), and whether it's for pages and for scrolling.
     static MOVE: Cell<(f32, f32, bool, bool)> = const { Cell::new((1.0, 0.0, true, true)) };
@@ -143,7 +157,7 @@ pub fn seg(t: &T, key: &str, opts: &[(String, String)], cur: &str, f: impl Fn(&m
     row().key(key.to_string()).h(36.0).padding(3.0).radius(18.0).fill(t.item).border(1.0, t.line).children(opts.iter().map(|(id, label)| {
         let on = id == cur;
         let (g, v) = (f.clone(), id.clone());
-        let b = row().key(format!("{key}-{id}")).h_full().px(13.0).radius(15.0).center();
+        let b = row().key(format!("{key}-{id}")).h_full().px(if phone() && opts.len() > 4 { 9.0 } else { 13.0 }).radius(15.0).center();
         let b = if on { b.child(el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).radius(15.0).fill(t.item_hi.alpha(0.17)).border_gradient(1.0, t.rim, t.rim_low).matched(format!("{key}-pill")).matched_motion(GLIDE)) } else { b };
         press(b.child(tx(label.clone(), t.f(12.5, 600.0), if on { t.text } else { t.muted }).key("lb")), label, move |s: &mut S, tx: &mut Tx| g(s, &v, tx)).checked(on)
     }))

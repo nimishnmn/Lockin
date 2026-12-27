@@ -100,10 +100,19 @@ fn default_device_name() -> Option<String> {
     rodio::cpal::default_host().default_output_device().and_then(|d| d.name().ok())
 }
 
+/// The output stopped working by itself.
+static BROKE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 fn open_out() -> Option<Out> {
     let dev = rodio::cpal::default_host().default_output_device()?;
     let device = dev.name().unwrap_or_default();
-    match OutputStreamBuilder::from_device(dev).and_then(|b| b.open_stream_or_fallback()) {
+    BROKE.store(false, std::sync::atomic::Ordering::Relaxed);
+    let made = OutputStreamBuilder::from_device(dev).and_then(|b| {
+        // a phone wakes up less often this way, and music needs no quick reaction
+        let b = if crate::os::PHONE { b.with_buffer_size(rodio::cpal::BufferSize::Fixed(4096)) } else { b };
+        // unplugged, or handed to other headphones: the next check opens the new one
+        b.with_error_callback(|e| { eprintln!("[lk-audio] {e}"); BROKE.store(true, std::sync::atomic::Ordering::Relaxed); }).open_stream_or_fallback()
+    });
+    match made {
         Ok(mut stream) => {
             stream.log_on_drop(false);
             Some(Out { stream, device })
@@ -156,7 +165,7 @@ impl Engine {
                 (None, Some(_)) => true,
                 _ => false,
             };
-            if changed {
+            if changed || BROKE.load(std::sync::atomic::Ordering::Relaxed) {
                 self.reopen();
             }
         } else if self.out.is_some() {
@@ -269,7 +278,7 @@ impl Engine {
                     s.play();
                 }
                 // The output may have been closed while idle, or be on an old device.
-                if self.out.is_none() || default_device_name().as_deref() != self.out.as_ref().map(|o| o.device.as_str()) {
+                if self.out.is_none() || BROKE.load(std::sync::atomic::Ordering::Relaxed) || default_device_name().as_deref() != self.out.as_ref().map(|o| o.device.as_str()) {
                     self.reopen();
                 }
             }

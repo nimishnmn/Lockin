@@ -9,13 +9,25 @@ use rune::{BlendMode, ElementShader, ShaderSpec, ShaderUniforms, BackdropBlur, C
 
 pub fn view(s: &S, cx: &mut Cx<S>) -> El {
     let k = s.pref_num("scale", 100.0) as f32 / 100.0;
-    let (w, h) = cx.window_size();
+    // (Rune gives the window in the points of the zoom it was last drawn at)
+    let last = s.zoomed.get();
+    let (w, h) = { let (w, h) = cx.window_size(); (w * last, h * last) };
+    // the smallest phones show the same layout, a touch smaller
+    let k = if phone() { k * (w.min(h) / 400.0).clamp(0.7, 1.0) } else { k };
     cx.zoom(k);
+    s.zoomed.set(k);
     let (w, h) = (w / k, h / k);
     viz::resize(w, h);
     let t = s.theme(cx.system_dark());
     let t = if s.corners() && (s.wall.is_some() || s.song_video_on()) { t.on_film() } else { t };
     let narrow = w < 1080.0;
+    if phone() {
+        let [top, r, low, l] = if s.headless { [40.0, 0.0, 22.0, 0.0] } else { cx.safe_area().map(|x| x / k) };
+        let keys = cx.keyboard_inset() / k;
+        // the bars step aside while the keyboard is up
+        let bars = if keys > 0.0 { 0.0 } else { low + TABS + if s.bar_shown() { if s.pref_on("barMin", false) || s.corners() { 78.0 } else { 104.0 } } else { 0.0 } };
+        set_edge(Edge { top, low, keys, side: l.max(r), bars });
+    }
     cx.foreground(t.text);
     let mut root = el().w_full().h_full().child(backdrop(s, &t, w, h));
     let front = s.viz()["layer"] == "front";
@@ -29,19 +41,19 @@ pub fn view(s: &S, cx: &mut Cx<S>) -> El {
         let page = if zen { corner::view(s, &t, w, h, narrow) } else { match s.page { 0 => pulse::view(s, &t, w), 1 => tools::view(s, &t, w), 2 => tasks::view(s, &t, w), 3 => calendar::view(s, &t, w, h), 4 => locks::view(s, &t, w), 5 => settings::view(s, &t, w), _ => settings::about(s, &t, w) } };
         // Switching view, the old one just goes; shared panels fly to their corners.
         let off = if s.dir == 0 { 0.0 } else { -90.0 * d };
-        let stage = el().key("stage"); let stage = if zen { stage.pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)) } else { stage.w_full().grow(1.0).min_h(0.0) };
+        let stage = el().key("stage"); let stage = if zen { stage.pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)) } else { stage.w_full().grow(1.0).min_h(0.0).mb(if s.modal.is_none() { edge().keys } else { 0.0 }) };
         let stage = stage.child_exit(if zen { Transition::opacity() } else { Transition::offset(off, 0.0).fade_last(0.02) }).child_exit_motion(Curve::tween(0.09, Easing::EASE_IN)).child(
             // (never blurred as a whole: glass inside a blurred group has nothing behind it to frost)
             page.key(if zen { "page-c".to_string() } else { format!("page-{}", s.page) }).pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
                 .transition(Transition::asymmetric(Transition::offset(0.0, 0.0), Transition::offset(off, 0.0).fade_last(0.02))).transition_motion(Curve::tween(0.001, Easing::LINEAR), Curve::tween(0.09, Easing::EASE_IN)));
-        root = root.child(col().key("chrome").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).child(bars::top(s, &t, w, narrow)).child(stage)
+        root = root.child(col().key("chrome").pin(Some(edge().side), Some(0.0), Some(edge().side), Some(0.0)).child(bars::top(s, &t, w, narrow)).child(stage)
             .transition(Transition::opacity().combined(Transition::scale(1.02))));
-        root = root.children(bars::music(s, &t, w, narrow));
+        if edge().keys == 0.0 { root = root.children(phone().then(|| bars::tabs(s, &t))).children(bars::music(s, &t, w, narrow)); }
     }
     if front && !s.focus_view { root = root.child(bars()).children(ring_picture(s)); }
     root = root.children(sheets::view(s, &t, w, h)).children(menus::view(s, &t, w, h)).child(toasts(s, &t));
     root = root.children(place_editor(s, &t, w, h));
-    if s.focus_view { root = root.child(el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).window_drag().on_press(|_: &mut S| {})); }
+    if s.focus_view { root = root.child(el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).window_drag().on_press(|s: &mut S| if phone() { s.focus_view = false; })); }
     if s.demo_guide { root = root.child(crate::shell::demo_guide(s)); }
     if s.demo_block { root = root.child(crate::shell::demo_block(w, h)); }
     root
@@ -165,9 +177,9 @@ fn ring_picture(s: &S) -> Option<El> {
     (r > 2.0).then(|| round_pic(&p, &o["ps"][id], r).key("ring-pic").absolute(x - r, y - r).border(2.0, Color::WHITE.alpha(0.85)))
 }
 fn toasts(s: &S, t: &crate::theme::T) -> El {
-    col().key("toasts").pin(Some(0.0), None, Some(0.0), Some(if s.bar_shown() { 118.0 } else { 28.0 })).items_center().gap(8.0).motion(SNAP).children(s.toasts.iter().map(|m| {
+    col().key("toasts").pin(Some(0.0), None, Some(0.0), Some(if phone() { edge().bars.max(edge().keys) + 14.0 } else if s.bar_shown() { 118.0 } else { 28.0 })).items_center().gap(8.0).motion(SNAP).children(s.toasts.iter().map(|m| {
         let c = if m.bad { Color::srgb(crate::theme::BAD) } else { t.ink };
-        row().key(format!("toast-{}", m.id)).role("status").px(16.0).py(11.0).gap(9.0).max_w(560.0).radius(20.0).center_y().fill(t.pop).backdrop_blur(BackdropBlur::new(30.0).saturate(1.4)).border_gradient(1.0, t.rim, t.rim_low).shadow(10.0, 34.0, Color::BLACK.alpha(0.4))
+        row().key(format!("toast-{}", m.id)).role("status").px(16.0).py(11.0).gap(9.0).max_w(if phone() { 340.0 } else { 560.0 }).radius(20.0).center_y().fill(t.pop).backdrop_blur(BackdropBlur::new(30.0).saturate(1.4)).border_gradient(1.0, t.rim, t.rim_low).shadow(10.0, 34.0, Color::BLACK.alpha(0.4))
             .child(icon(if m.bad { "alert" } else { "done" }, 16.0, c)).child(tx(m.text.clone(), t.f(13.0, 600.0), t.text).wrap().shrink())
             .transition(pop(Transition::offset(0.0, 24.0).combined(Transition::scale(0.9)))).transition_motion(Spring::new(0.42, 0.28), Curve::tween(0.18, Easing::EASE_IN))
     }))
@@ -192,7 +204,7 @@ fn place_editor(s: &S, t: &crate::theme::T, w: f32, h: f32) -> Option<El> {
     let o = s.viz(); let id = o["style"].as_str()?;
     let (x, y, z) = ring_xyz(&o, id);
     let side = w.min(h); let px = z as f32 / 100.0 * side; let (cx, cy) = (x as f32 / 100.0 * w, y as f32 / 100.0 * h);
-    let bar = floating(t, 20.0).padding(16.0).gap(12.0).w(420.0).hit().child(field_slider(t, "pl-s", "Size", format!("{z:.0}%"), z, 8.0, 140.0, 1.0, move |s, v, _, _| s.ring_to(x, y, v)))
+    let bar = floating(t, 20.0).padding(16.0).gap(12.0).w(420.0_f32.min(w - 24.0)).hit().child(field_slider(t, "pl-s", "Size", format!("{z:.0}%"), z, 8.0, 140.0, 1.0, move |s, v, _, _| s.ring_to(x, y, v)))
         .child(row().w_full().justify_between().center_y().child(btn(t, "pl-c", "target", "Centre", false, move |s, _| s.ring_to(50.0, 50.0, z))).child(row().gap(8.0).child(btn(t, "pl-n", "", "Cancel", false, |s, _| s.placed(false))).child(btn(t, "pl-y", "check", "Done", true, |s, _| s.placed(true)))));
     Some(el().key("placer").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).fill(Color::BLACK.alpha(0.35)).transition(Transition::opacity())
         .child(el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).key("placer-pad").hit().cursor(rune::Cursor::Move).on_drag(move |s: &mut S, d, _| {
@@ -201,5 +213,5 @@ fn place_editor(s: &S, t: &crate::theme::T, w: f32, h: f32) -> Option<El> {
             s.ring_to(snap(d.x / d.w * 100.0), snap(d.y / d.h * 100.0), z)
         }))
         .child(el().absolute(cx - px / 2.0, cy - px / 2.0).size(px, px).radius(px / 2.0).border(2.0, t.accent))
-        .child(el().absolute(cx - 5.0, cy - 5.0).size(10.0, 10.0).radius(5.0).fill(t.accent)).child(row().pin(Some(0.0), None, Some(0.0), Some(34.0)).justify_center().child(bar)))
+        .child(el().absolute(cx - 5.0, cy - 5.0).size(10.0, 10.0).radius(5.0).fill(t.accent)).child(row().pin(Some(0.0), None, Some(0.0), Some(34.0 + edge().low)).justify_center().child(bar)))
 }

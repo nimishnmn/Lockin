@@ -1,7 +1,7 @@
 # LOCKIN
 
-**On a Mac?** The Mac app lives in [`mac/`](mac/). Get it from the [releases page](https://github.com/nimishnmn/Lockin/releases).
-The rest of this page is about the Windows version.
+**Lockin 5** is one native app for Mac, Windows and Android. Its code lives in [`mac/apps/lockin-rune/`](mac/apps/lockin-rune/). Get it from the [releases page](https://github.com/nimishnmn/Lockin/releases).
+The rest of this page is about the older Windows version, Lockin 3.
 
 > Productivity tracker with lock-in mode. Clock-based, lightweight, runs in the background from the system tray. Built with Tauri 2 + Svelte 5.
 

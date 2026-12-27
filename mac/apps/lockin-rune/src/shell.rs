@@ -112,6 +112,7 @@ pub fn guide() -> OverlaySpec<Guide> {
 /// The app this copy runs from.
 fn bundle() -> Option<std::path::PathBuf> { std::env::current_exe().ok()?.ancestors().find(|p| p.extension().is_some_and(|e| e == "app")).map(Into::into) }
 /// Opens the Accessibility list in System Settings and the app in Finder, side by side, ready to drag across.
+#[cfg(target_os = "macos")]
 pub fn ask_access(s: &S) {
     if s.headless { return; }
     let app = bundle();
@@ -125,7 +126,7 @@ pub fn ask_access(s: &S) {
         if WATCHING.swap(true, Relaxed) { return; }
         for _ in 0..600 {
             std::thread::sleep(std::time::Duration::from_secs(1));
-            if !lockin_core::accessibility_trusted(false) { continue; }
+            if !crate::os::trusted() { continue; }
             if let Some(h) = HANDLE.get() { h.update(|s, _| s.trusted = true); }
             if let Some(o) = GUIDE.get() { o.update(|g, _| g.done = true); std::thread::sleep(std::time::Duration::from_millis(2200)); shut_guide(); }
             break;
@@ -133,6 +134,9 @@ pub fn ask_access(s: &S) {
         WATCHING.store(false, Relaxed);
     });
 }
+/// Android has a switch for this in its own settings; Windows needs no asking.
+#[cfg(not(target_os = "macos"))]
+pub fn ask_access(s: &S) { if !s.headless { crate::os::ask_access(); } }
 fn shut_guide() { if let Some(o) = GUIDE.get() { o.update(|g, _| g.up = false); o.hide(); } }
 /// The same card inside the main window, for headless pictures.
 pub fn demo_guide(s: &S) -> El { row().pin(Some(0.0), Some(44.0), Some(0.0), None).justify_center().child(guide_view(&Guide { app: None, pic: s.app_icon(), done: false, up: true }).size(560.0, 116.0)) }

@@ -54,7 +54,7 @@ pub fn view(s: &S, t: &T, w: f32) -> El {
     }));
     let body = if list.is_empty() { rise(card(t).w_full().child(empty(t, if tab == "deleted" { "trash" } else { "todo" }, match tab.as_str() { "deleted" => "Trash is empty.", "completed" => "No completed tasks yet.", "today" => "Nothing due today. Nice.", "tomorrow" => "Nothing for tomorrow yet.", "week" => "Nothing else this week.", "month" => "Nothing else this month.", _ => "No tasks yet. Add your first one." })), 2, t) }
         else { still(col()).w_full().gap(8.0).children(list.iter().enumerate().map(|(i, x)| task_row(s, t, x, &tab, i))) };
-    scroller("tasks-scroll").h_full().child(still(col()).w_full().max_w(980.0).self_center().px(28.0).pt(28.0).pb(140.0).gap(18.0)
+    scroller("tasks-scroll").h_full().child(still(col()).w_full().max_w(980.0).self_center().px(gutter()).pt(gutter()).pb(below()).gap(18.0)
         .child(rise(row().w_full().justify_between().center_y().child(heading(t, "Tasks", "")).child(act), 0, t))
         .child(rise(row().key("tabs-row").w_full().child(if w < 900.0 { row().w_full().scroll_x().child(tabs) } else { tabs }), 1, t))
         .child(body.key(format!("list-{tab}"))))

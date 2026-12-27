@@ -17,8 +17,8 @@ cat > "$A/Info.plist" <<P
 <key>CFBundleIdentifier</key><string>com.epicn.lockin</string>
 <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>5.2.0</string>
-<key>CFBundleVersion</key><string>5.2.0</string>
+<key>CFBundleShortVersionString</key><string>5.3.0</string>
+<key>CFBundleVersion</key><string>5.3.0</string>
 <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>NSHighResolutionCapable</key><true/>

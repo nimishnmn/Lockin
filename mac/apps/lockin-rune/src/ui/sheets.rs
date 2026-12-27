@@ -64,15 +64,14 @@ impl S {
     /// Choose a picture, square it, store it at `rel`, then `f` records it.
     pub fn pick_picture(&mut self, tx: &mut Tx, rel: String, f: impl Fn(&mut S, &str, &mut Tx) + Send + 'static) {
         let o = FileDialogOptions { title: "Choose a picture".into(), ..Default::default() }.filter("Pictures", &["png", "jpg", "jpeg", "webp", "heic"]);
-        tx.open_file(o, move |s: &mut S, r, _| {
-            let Ok(Some(src)) = r else { return };
+        crate::pick::one(tx, o, move |s, src, _| {
             let Some(dst) = s.store.resolve(&rel) else { return };
             crate::state::job(move || files::square_image(&src, &dst), move |s, r, tx| match r { Ok(()) => { s.restamp(&rel); f(s, &rel, tx); s.save(); } Err(e) => s.oops(e, tx) });
         });
     }
-    pub fn pick_file(&mut self, tx: &mut Tx, title: &str, kind: &str, ext: &[&str], f: impl Fn(&mut S, PathBuf, &mut Tx) + 'static) {
+    pub fn pick_file(&mut self, tx: &mut Tx, title: &str, kind: &str, ext: &[&str], f: impl Fn(&mut S, PathBuf, &mut Tx) + Send + 'static) {
         let o = FileDialogOptions { title: title.into(), ..Default::default() }.filter(kind, ext);
-        tx.open_file(o, move |s: &mut S, r, tx| if let Ok(Some(p)) = r { f(s, p, tx) });
+        crate::pick::one(tx, o, f);
     }
 }
 
@@ -92,14 +91,15 @@ pub fn view(s: &S, t: &T, w: f32, h: f32) -> Option<El> {
         Modal::Keys => (col().w_full().gap(20.0).child(tx("Shortcuts", t.d(22.0, 600.0), t.text)).child(settings::shortcuts(t, w > 760.0)), 800.0),
         Modal::Analytics { span, at } => (calendar::analytics(s, t, span, *at), 720.0),
     };
-    let wide = wide.min(w - 32.0);
-    let boxx = floating(t, 28.0).key(format!("sheet-{id}")).role("dialog").w(wide).max_h(h - 48.0).hit().on_press(|_: &mut S| {})
-        .child(scroll_fit(&format!("sheet-{id}-in")).child(col().w_full().padding(26.0).child(body)))
+    let e = edge();
+    let wide = wide.min(w - if phone() { 20.0 } else { 32.0 } - 2.0 * e.side);
+    let boxx = floating(t, 28.0).key(format!("sheet-{id}")).role("dialog").w(wide).max_h(h - 48.0 - e.top - e.low.max(e.keys)).hit().on_press(|_: &mut S| {})
+        .child(scroll_fit(&format!("sheet-{id}-in")).child(col().w_full().padding(if phone() { 20.0 } else { 26.0 }).child(body)))
         .child(ghost_btn(t, "close", "x", "Close", 32.0, t.muted, |s, _| s.shut_modal()).pin(None, Some(16.0), Some(16.0), None))
         .transition(if t.calm { Transition::opacity() } else { pop(Transition::scale(0.94).combined(Transition::offset(0.0, 18.0))) }).transition_motion(Spring::new(0.44, 0.2), Curve::tween(0.16, Easing::EASE_IN));
     let dim = el().key(format!("dim-{id}")).pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).fill(Color::BLACK.alpha(if t.dark { 0.42 } else { 0.24 })).transition(Transition::opacity());
     let dim = if t.calm { dim } else { dim.backdrop_blur(BackdropBlur::new(7.0)) };
-    Some(el().key(format!("modal-{id}")).pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).transition(Transition::none()).child(dim).child(still(row().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).center()).child(boxx)).modal_tx(true, |s: &mut S, _: &mut Tx| s.shut_modal()))
+    Some(el().key(format!("modal-{id}")).pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).transition(Transition::none()).child(dim).child(still(row().pin(Some(0.0), Some(e.top), Some(0.0), Some(e.low.max(e.keys))).center().motion(SNAP)).child(boxx)).modal_tx(true, |s: &mut S, _: &mut Tx| s.shut_modal()))
 }
 pub fn foot(t: &T, label: &str, ic: &str, f: impl Fn(&mut S, &mut Tx) + 'static) -> El { row().w_full().pt(8.0).justify_end().child(btn(t, "save", ic, label, true, f)) }
 fn label(t: &T, s: &str) -> El { tx(s, t.f(12.0, 600.0), t.muted) }
@@ -134,7 +134,7 @@ fn task(s: &S, t: &T, f: &TaskForm) -> El {
     let mut c = col().w_full().gap(11.0).child(tx(match (&f.id, sub) { (None, _) => "New task", (_, true) => "Edit subtask", _ => "Edit task" }, t.d(22.0, 600.0), t.text)).child(label(t, "Name")).child(title)
         .child(label(t, "Notes")).child(input(t, "t-notes", &f.notes, "Optional", |s| tf(s).map(|f| &mut f.notes)).on_submit(|s: &mut S, tx: &mut Tx| s.save_task(tx)))
         .child(label(t, "Date")).child(dater(t, f.due, f.pick, sow, set, |s, p| if let Some(f) = tf(s) { f.pick = p })).child(row().gap(8.0).child(quick("q0", "Today", m::today())).child(quick("q1", "Tomorrow", m::add(m::today(), 1))).child(quick("q2", "Next week", next)))
-        .child(label(t, "Priority")).child(row().gap(8.0).children([("low", "Low"), ("medium", "Medium"), ("high", "High"), ("extreme", "Extreme")].map(|(id, l)| { let on = f.prio == id; let c = tasks::prio_color(id);
+        .child(label(t, "Priority")).child(row().w_full().flex_wrap().gap(8.0).children([("low", "Low"), ("medium", "Medium"), ("high", "High"), ("extreme", "Extreme")].map(|(id, l)| { let on = f.prio == id; let c = tasks::prio_color(id);
             press(row().key(format!("pr-{id}")).h(32.0).px(13.0).gap(7.0).radius(16.0).center().fill(if on { c.alpha(0.2) } else { t.item }).border(1.0, if on { c.alpha(0.7) } else { t.line }).child(el().size(8.0, 8.0).radius(4.0).fill(c)).child(tx(l, t.f(12.5, 600.0), if on { t.text } else { t.muted })), l, move |s, _| if let Some(f) = tf(s) { f.prio = id.into() }).checked(on) })));
     if !sub {
         c = c.child(label(t, "Repeat")).child(row().child(seg(t, "rep", &opts(&[("none", "Never"), ("daily", "Daily"), ("weekly", "Weekly"), ("monthly", "Monthly")]), &mode, |s, v, _| if let Some(f) = tf(s) {
@@ -163,7 +163,7 @@ fn event(s: &S, t: &T, f: &EventForm) -> El {
     let c = crate::theme::hex(f.color).unwrap_or(t.accent);
     col().w_full().gap(11.0).child(tx("New event", t.d(22.0, 600.0), t.text)).child(label(t, "Title")).child(title).child(label(t, "Notes")).child(input(t, "e-notes", &f.notes, "Optional", |s| ef(s).map(|f| &mut f.notes)).on_submit(|s: &mut S, tx: &mut Tx| s.save_event(tx)))
         .child(label(t, "Date")).child(dater(t, f.date, f.pick, m::starts_on(s.d()), |s, d| if let Some(f) = ef(s) { f.date = d }, |s, p| if let Some(f) = ef(s) { f.pick = p })).child(label(t, "Icon and colour"))
-        .child(row().w_full().gap(8.0).center_y().children(["star", "flag", "bell", "heart"].map(|i| { let on = f.icon == i; press(row().key(format!("ei-{i}")).size(38.0, 38.0).radius(12.0).center().fill(if on { c.alpha(0.22) } else { t.item }).border(1.0, if on { c.alpha(0.8) } else { t.line }).child(icon(i, 17.0, if on { c } else { t.muted })), i, move |s, _| if let Some(f) = ef(s) { f.icon = i }) })).child(el().grow(1.0))
+        .child((if phone() { row().flex_wrap() } else { row() }).w_full().gap(8.0).center_y().children(["star", "flag", "bell", "heart"].map(|i| { let on = f.icon == i; press(row().key(format!("ei-{i}")).size(38.0, 38.0).radius(12.0).center().fill(if on { c.alpha(0.22) } else { t.item }).border(1.0, if on { c.alpha(0.8) } else { t.line }).child(icon(i, 17.0, if on { c } else { t.muted })), i, move |s, _| if let Some(f) = ef(s) { f.icon = i }) })).children((!phone()).then(|| el().grow(1.0)))
             .children(calendar::COLORS.map(|h| { let on = f.color == h; let x = crate::theme::hex(h).unwrap(); press(row().key(format!("ec-{h}")).size(26.0, 26.0).radius(13.0).center().border(2.0, if on { t.text } else { Color::TRANSPARENT }).child(el().size(18.0, 18.0).radius(9.0).fill(x)), h, move |s, _| if let Some(f) = ef(s) { f.color = h }) })))
         .child(foot(t, "Add event", "plus", |s, tx| s.save_event(tx)))
 }

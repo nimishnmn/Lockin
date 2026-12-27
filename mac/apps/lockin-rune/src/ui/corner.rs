@@ -37,7 +37,7 @@ fn quiet(t: &T, msg: &str) -> El { tx(msg, t.f(12.5, 500.0), t.muted) }
 pub fn view(s: &S, t: &T, w: f32, h: f32, narrow: bool) -> El {
     // what the panels may take: beside each other, and above the bottom corners
     // (a small window has them under the page switcher, and a narrow one stacks them)
-    let (wide, top) = (w > 700.0, if w > 1080.0 { EDGE } else { 78.0 });
+    let (wide, top) = (w > 700.0, if phone() { edge().top + 14.0 } else if w > 1080.0 { EDGE } else { 78.0 });
     let room = if wide { (h - 310.0 - top).max(120.0) } else { ((h - 420.0) * 0.4).max(90.0) };
     let (a, b) = match s.page { 0 => clock(s, t, room), 1 => sound(s, t, room), 2 => todo(s, t, room), 3 => month(s, t, room), 4 => locks(s, t, room), 5 => (settings(s, t), None), _ => (about(t), None) };
     let a = shell(s, t, -1.0, format!("c-{}a", s.page), a);
@@ -82,7 +82,7 @@ fn sound(s: &S, t: &T, room: f32) -> (El, Option<El>) {
     let tm = &s.d()["lockIn"]["timer"];
     let (total, left, run) = (tm["durationSeconds"].as_i64().unwrap_or(1500), tools::left(s), tm["isRunning"] == json!(true));
     let z = 92.0;
-    let go = press(row().key("t-go").size(z, z).center().radius(z / 2.0).child(ring("timer-ring", z, 6.0, left as f32 / total.max(1) as f32, t.text.alpha(0.14), t.accent, t.accent2, &s.tring).pin(Some(0.0), Some(0.0), None, None)).child(icon_w(if run { "pause" } else { "play" }, 28.0, if run { 2.6 } else { 1.6 }, t.text)), if run { "Pause the timer" } else { "Start the timer" }, |s, _| { s.stop_cue(); m::timer_toggle(&mut s.store.data); s.save(); });
+    let go = press(row().key("t-go").size(z, z).center().radius(z / 2.0).child(ring("timer-ring", z, 6.0, left as f32 / total.max(1) as f32, t.text.alpha(0.14), t.accent, t.accent2, &s.tring).pin(Some(0.0), Some(0.0), None, None)).child(icon_w(if run { "pause" } else { "play" }, 28.0, if run { 2.6 } else { 1.6 }, t.text)), if run { "Pause the timer" } else { "Start the timer" }, |s, _| { s.stop_cue(); m::timer_toggle(&mut s.store.data); crate::os::ask_notices(); s.save(); });
     let chips = m::arr(&s.d()["lockIn"], "presets").iter().take(4).map(|p| { let n = p["durationSeconds"].as_i64().unwrap_or(1500); chip(t, &format!("tp-{}", st(p, "id")), st(p, "label"), n == total, move |s, _| { m::timer_set(&mut s.store.data, n); s.save(); }) });
     let a = pane(t, "timer", -1.0, -1.0, 296.0, 0).gap(14.0).child(row().w_full().gap(16.0).center_y().child(go).child(col().gap(4.0).child(RollingText::new("timer-t", store::format_countdown(left)).font(t.d(if left >= 3600 { 30.0 } else { 40.0 }, 600.0)).color(t.text).motion_blur(!t.calm).build(&k)).child(ghost_btn(t, "t-reset", "restore", "Reset", 28.0, t.muted, move |s, _| { m::timer_set(&mut s.store.data, total); s.save(); }))))
         .child(row().w_full().flex_wrap().gap(7.0).children(chips));
@@ -171,6 +171,6 @@ fn locks(s: &S, t: &T, room: f32) -> (El, Option<El>) {
     (a, Some(b))
 }
 fn settings(s: &S, t: &T) -> El {
-    pane(t, "settings", -1.0, -1.0, 268.0, 0).gap(2.0).padding(12.0).children(super::settings::tiles().iter().enumerate().map(|(i, (ic, name))| press(mark(row().key(format!("cset-{i}")), s, t, &i.to_string(), 13.0).w_full().h(42.0).px(10.0).gap(12.0).radius(13.0).center_y().fill(Color::TRANSPARENT).hover_fill(t.text.alpha(0.1)).child(icon(ic, 17.0, t.ink)).child(line(*name, t.f(13.5, 600.0), t.text)), name, move |s, _| s.open_settings(i)).press_scale(0.98)))
+    pane(t, "settings", -1.0, -1.0, 268.0, 0).gap(2.0).padding(12.0).children(super::settings::tiles().iter().enumerate().filter(|(i, _)| super::settings::here(*i)).map(|(i, (ic, name))| press(mark(row().key(format!("cset-{i}")), s, t, &i.to_string(), 13.0).w_full().h(42.0).px(10.0).gap(12.0).radius(13.0).center_y().fill(Color::TRANSPARENT).hover_fill(t.text.alpha(0.1)).child(icon(ic, 17.0, t.ink)).child(line(*name, t.f(13.5, 600.0), t.text)), name, move |s, _| s.open_settings(i)).press_scale(0.98)))
 }
 fn about(t: &T) -> El { pane(t, "about", -1.0, -1.0, 240.0, 0).gap(2.0).child(tx("Lockin", t.d(28.0, 650.0), t.text)).child(tx(format!("Version {}", env!("CARGO_PKG_VERSION")), t.m(12.0), t.muted)) }

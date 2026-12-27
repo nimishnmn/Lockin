@@ -1,0 +1,28 @@
+[package]
+name = "lockin-android"
+version = "5.3.0"
+edition = "2024"
+publish = false
+
+[lib]
+name = "lockin_android"
+crate-type = ["cdylib"]
+
+[dependencies]
+lockin = { path = ".." }
+rune = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75" }
+
+[profile.dev]
+opt-level = 1
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+codegen-units = 4
+lto = "thin"
+opt-level = 3
+strip = "symbols"
+
+[workspace]

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools" package="com.epicn.lockin">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <!-- so an app's own name can be shown beside its time -->
+    <queries>
+        <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent>
+        <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.HOME" /></intent>
+    </queries>
+    <application android:label="Lockin" android:icon="@mipmap/ic_launcher" android:allowBackup="false" android:extractNativeLibs="true" android:theme="@style/Lockin" android:enableOnBackInvokedCallback="true" android:largeHeap="true">
+        <activity android:name=".LockinActivity" android:exported="true" android:launchMode="singleTask" android:hardwareAccelerated="false" android:windowSoftInputMode="adjustNothing"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection">
+            <meta-data android:name="dev.rune.lib_name" android:value="lockin_android" />
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity>
+        <service android:name=".Player" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+        <service android:name=".Fetch" android:exported="false" android:foregroundServiceType="dataSync" />
+        <receiver android:name=".TimerDone" android:exported="false" />
+        <provider android:name="dev.rune.RuneClipboardProvider" android:authorities="com.epicn.lockin.rune.clipboard" android:exported="false" android:grantUriPermissions="true" />
+        <provider android:name="dev.rune.RuneShareProvider" android:authorities="com.epicn.lockin.rune.share" android:exported="false" android:grantUriPermissions="true" />
+    </application>
+</manifest>

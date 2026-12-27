@@ -58,7 +58,7 @@ pub fn view(s: &S, t: &T, w: f32, h: f32) -> El {
         .child(rise(card(t).matched("c-3a").w_full().padding(16.0).gap(8.0).child(row().w_full().gap(7.0).children((0..7).map(|i| row().grow(1.0).flex_basis(0.0).justify_center().child(tx(m::add(first, i).format("%a").to_string(), t.f(11.5, 600.0), t.muted))))).child(el().w_full().h(rows as f32 * (cell_h + 7.0) - 7.0).child(grid.pin(Some(0.0), Some(0.0), Some(0.0), None))), 1, t));
     let aside = rise(day_list(s, t), 2, t);
     let body = if side { still(row()).w_full().gap(18.0).items_start().child(main).child(aside.w(312.0).mt(68.0)) } else { still(col()).w_full().gap(18.0).child(main).child(aside.w_full()) };
-    scroller("cal-scroll").h_full().child(still(col()).w_full().max_w(1360.0).self_center().px(28.0).pt(28.0).pb(140.0).child(body))
+    scroller("cal-scroll").h_full().child(still(col()).w_full().max_w(1360.0).self_center().px(gutter()).pt(gutter()).pb(below()).child(body))
 }
 fn day(s: &S, t: &T, d: NaiveDate, week: bool, h: f32) -> El {
     let k = m::ymd(d);

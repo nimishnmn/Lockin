@@ -2,141 +2,42 @@
 //! of one video into `assets/audio/<id>.m4a` (plus its cover, and optionally
 //! the video for the song's wallpaper), streaming progress to the UI.
 //!
-//! A Finder-launched app gets a bare PATH, so yt-dlp, ffmpeg and the JS
-//! runtime (deno/node, needed for YouTube's n-challenge) are looked up in the
-//! usual Homebrew / MacPorts / pip folders as well.
+//! Where yt-dlp comes from on each system is in `kit`.
 
+use super::kit::{self, Kit};
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader, Read};
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::Mutex;
 
 /// job id → child pid, so a download can be cancelled.
 static JOBS: Mutex<Option<HashMap<String, u32>>> = Mutex::new(None);
 
-const EXTRA_DIRS: &[&str] = &["/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin"];
+/// Is yt-dlp here? Returns its version (or an error saying what to do).
+pub fn status() -> Value { match kit::find() { Ok(k) => json!({"ok": true, "version": k.version()}), Err(e) => json!({"ok": false, "error": e}) } }
 
-fn search_path() -> String {
-    let mut dirs: Vec<String> = EXTRA_DIRS.iter().map(|s| s.to_string()).collect();
-    if let Some(home) = std::env::var_os("HOME") {
-        let home = PathBuf::from(home);
-        dirs.push(home.join(".local/bin").to_string_lossy().into());
-        dirs.push(home.join(".deno/bin").to_string_lossy().into());
-        // pip --user installs (any Python version).
-        if let Ok(rd) = std::fs::read_dir(home.join("Library/Python")) {
-            for e in rd.flatten() {
-                dirs.push(e.path().join("bin").to_string_lossy().into());
-            }
-        }
-    }
-    if let Ok(p) = std::env::var("PATH") {
-        dirs.extend(p.split(':').map(String::from));
-    }
-    dirs.push("/usr/bin".into());
-    dirs.push("/bin".into());
-    dirs.dedup();
-    dirs.join(":")
-}
-
-fn find(bin: &str, path: &str) -> Option<PathBuf> {
-    path.split(':').map(|d| Path::new(d).join(bin)).find(|p| p.is_file())
-}
-
-/// Is yt-dlp installed? Returns its version (or an error saying how to install it).
-pub fn status() -> Value {
-    let path = search_path();
-    let Some(bin) = find("yt-dlp", &path) else {
-        return json!({"ok": false, "error": "yt-dlp is not installed. In Terminal run: brew install yt-dlp ffmpeg"});
-    };
-    let ver = Command::new(&bin).arg("--version").env("PATH", &path).output().ok()
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
-    json!({"ok": true, "version": ver, "ffmpeg": find("ffmpeg", &path).is_some()})
-}
-
-fn version_of(bin: &Path, path: &str) -> String {
-    Command::new(bin).arg("--version").env("PATH", path).output().ok()
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default()
-}
-
-/// How yt-dlp was installed, so we update it the same way.
-enum Install { Brew(PathBuf), Pipx(PathBuf), Pip(PathBuf), Standalone }
-
-fn install_kind(bin: &Path, path: &str) -> Install {
-    let real = std::fs::canonicalize(bin).unwrap_or_else(|_| bin.to_path_buf());
-    let rs = real.to_string_lossy().to_string();
-    if rs.contains("/Cellar/") {
-        let prefix = rs.split("/Cellar/").next().unwrap_or("/opt/homebrew");
-        let brew = Path::new(prefix).join("bin/brew");
-        if brew.is_file() { return Install::Brew(brew); }
-        if let Some(b) = find("brew", path) { return Install::Brew(b); }
-    }
-    if rs.contains("/pipx/") {
-        if let Some(p) = find("pipx", path) { return Install::Pipx(p); }
-    }
-    // A Python entry script: its shebang names the interpreter.
-    let mut head = [0u8; 256];
-    let n = std::fs::File::open(&real).and_then(|mut f| f.read(&mut head)).unwrap_or(0);
-    let head = String::from_utf8_lossy(&head[..n]).to_string();
-    if let Some(line) = head.strip_prefix("#!").and_then(|h| h.lines().next()) {
-        let py = line.split_whitespace().next().unwrap_or("");
-        if py.contains("python") { return Install::Pip(PathBuf::from(py)); }
-    }
-    Install::Standalone
-}
-
-/// Installed version, newest release on GitHub, and how it would be updated.
+/// Installed version, and whether GitHub has a newer one.
 pub fn check_update() -> Value {
-    let path = search_path();
-    let Some(bin) = find("yt-dlp", &path) else {
-        return json!({"ok": false, "error": "yt-dlp is not installed. In Terminal run: brew install yt-dlp ffmpeg"});
-    };
-    let version = version_of(&bin, &path);
-    let latest = Command::new("/usr/bin/curl")
-        .args(["-fsSL", "-m", "8", "-H", "Accept: application/vnd.github+json", "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest"])
-        .output().ok().filter(|o| o.status.success())
-        .and_then(|o| serde_json::from_slice::<Value>(&o.stdout).ok())
-        .and_then(|v| v.get("tag_name").and_then(|t| t.as_str()).map(String::from))
-        .unwrap_or_default();
-    let method = match install_kind(&bin, &path) {
-        Install::Brew(_) => "homebrew", Install::Pipx(_) => "pipx", Install::Pip(_) => "pip", Install::Standalone => "self",
-    };
+    let k = match kit::find() { Ok(k) => k, Err(e) => return json!({"ok": false, "error": e}) };
+    let version = k.version();
+    let latest = kit::fetch("https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest")
+        .and_then(|b| serde_json::from_slice::<Value>(&b).ok()).and_then(|v| v["tag_name"].as_str().map(String::from)).unwrap_or_default();
     // Versions are dates (2026.12.06[.1]); compare them part by part.
     let key = |v: &str| v.split('.').map(|p| p.parse::<u64>().unwrap_or(0)).collect::<Vec<_>>();
-    let outdated = !latest.is_empty() && key(&latest) > key(&version);
-    json!({"ok": true, "version": version, "latest": latest, "outdated": outdated, "method": method})
+    json!({"ok": true, "version": version, "latest": latest, "outdated": !latest.is_empty() && key(&latest) > key(&version)})
 }
 
-/// Updates yt-dlp the way it was installed. `emit` gets each output line.
-pub fn update(emit: impl Fn(Value)) -> Result<Value, String> {
-    let path = search_path();
-    let bin = find("yt-dlp", &path).ok_or("yt-dlp is not installed. In Terminal run: brew install yt-dlp ffmpeg")?;
-    let before = version_of(&bin, &path);
-    let mut cmd = match install_kind(&bin, &path) {
-        Install::Brew(brew) => {
-            let mut c = Command::new(brew);
-            c.args(["upgrade", "yt-dlp"]).env("HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK", "1").env("HOMEBREW_NO_ENV_HINTS", "1");
-            c
-        }
-        Install::Pipx(pipx) => { let mut c = Command::new(pipx); c.args(["upgrade", "yt-dlp"]); c }
-        Install::Pip(py) => { let mut c = Command::new(py); c.args(["-m", "pip", "install", "-U", "yt-dlp"]); c }
-        Install::Standalone => { let mut c = Command::new(&bin); c.arg("-U"); c }
-    };
-    let mut child = cmd.env("PATH", &path).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
-        .map_err(|e| format!("Could not start the update: {e}"))?;
-    let mut stderr = child.stderr.take().unwrap();
-    let err_thread = std::thread::spawn(move || { let mut s = String::new(); let _ = stderr.read_to_string(&mut s); s });
-    for line in BufReader::new(child.stdout.take().unwrap()).lines().map_while(Result::ok) {
-        let l = line.trim();
-        if !l.is_empty() { emit(json!({"line": l.chars().take(120).collect::<String>()})); }
-    }
-    let status = child.wait().map_err(|e| e.to_string())?;
-    let err = err_thread.join().unwrap_or_default();
-    let after = version_of(&bin, &path);
-    if !status.success() && after == before {
-        let msg = err.lines().filter(|l| !l.trim().is_empty()).last().unwrap_or("The update failed.").trim().trim_start_matches("Error:").trim();
-        return Err(msg.to_string());
+/// Updates yt-dlp the way it was installed.
+pub fn update() -> Result<Value, String> {
+    let k = kit::find()?;
+    let before = k.version();
+    let out = kit::update(&k).output().map_err(|e| format!("Could not start the update: {e}"))?;
+    let after = k.version();
+    if !out.status.success() && after == before {
+        let err = String::from_utf8_lossy(&out.stderr).into_owned();
+        return Err(err.lines().filter(|l| !l.trim().is_empty()).last().unwrap_or("The update failed.").trim().trim_start_matches("Error:").trim().to_string());
     }
     Ok(json!({"before": before, "version": after, "changed": after != before}))
 }
@@ -148,13 +49,18 @@ pub fn cancel(job: &str) {
     CANCELLED.lock().unwrap().get_or_insert_with(Default::default).insert(job.to_string());
     let pid = JOBS.lock().unwrap().as_mut().and_then(|m| m.remove(job));
     if let Some(pid) = pid {
-        let _ = Command::new("/bin/kill").arg(pid.to_string()).status();
+        crate::os::end_process(pid);
     }
 }
 
 fn is_cancelled(job: &str) -> bool {
     CANCELLED.lock().unwrap().as_ref().map(|s| s.contains(job)).unwrap_or(false)
 }
+
+/// Which picture to take. Apple silicon plays every kind there is, up to 1440p. A Windows PC or a phone may
+/// have no AV1 or VP9 decoder, but all of them play H.264, which YouTube has up to 1080p.
+const PICTURE: (&str, &str) = if crate::os::MAC { ("bv*[height<=1440]/b[height<=1440]/bv*/b", "res:1440,hdr:sdr,fps,vbr,tbr") }
+    else { ("bv*[vcodec^=avc1][height<=1080]/bv*[ext=mp4][height<=1080]/b[height<=1080]/bv*/b", "res:1080,hdr:sdr,vbr,tbr") };
 
 /// What to fetch for one link.
 pub struct Want {
@@ -194,18 +100,17 @@ impl Meter {
 
 /// Runs one yt-dlp pass, streaming `{part, stage, percent, got, total, speed}` and
 /// returning the `LKJ` metadata line it printed.
-fn run_pass(emit: &impl Fn(Value), job: &str, part: &str, bin: &Path, path: &str, args: &[std::ffi::OsString], url: &str, span: (f64, f64)) -> Result<Value, String> {
+fn run_pass(emit: &impl Fn(Value), job: &str, part: &str, k: &Kit, args: &[std::ffi::OsString], url: &str, span: (f64, f64)) -> Result<Value, String> {
     if is_cancelled(job) {
         return Err("Cancelled.".into());
     }
-    let mut child = Command::new(bin)
+    let mut child = k.yt()
         .args(["--no-playlist", "--playlist-items", "1", "--no-warnings", "--newline", "--progress", "--no-mtime"])
         .args(args)
         .args(["--progress-template", "download:LKP %(progress.status)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.fragment_index)s|%(progress.fragment_count)s"])
         .args(["--progress-template", "postprocess:LKQ %(progress.status)s|%(progress.postprocessor)s"])
         .args(["--print", "after_move:LKJ %(.{id,title,duration,filepath,uploader,channel,thumbnail,width,height,vcodec})j"])
         .arg("--").arg(url)
-        .env("PATH", path)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
@@ -270,10 +175,8 @@ pub fn download(emit: impl Fn(Value), job: &str, url: &str, assets: &Path, id: &
     if !(url.starts_with("https://") || url.starts_with("http://")) {
         return Err("Paste a full YouTube link (https://…).".into());
     }
-    let path = search_path();
-    let bin = find("yt-dlp", &path).ok_or("yt-dlp is not installed. In Terminal run: brew install yt-dlp ffmpeg")?;
-    let ffmpeg = find("ffmpeg", &path).ok_or("ffmpeg is not installed (yt-dlp needs it). In Terminal run: brew install ffmpeg")?;
-    let ff_dir: std::ffi::OsString = ffmpeg.parent().unwrap_or(Path::new("/")).into();
+    let k = kit::prepare(&emit, &|| is_cancelled(job))?;
+    let ff_dir: std::ffi::OsString = k.ffmpeg.parent().unwrap_or(Path::new("/")).into();
     let (audio_dir, video_dir, thumb_dir) = (assets.join("audio"), assets.join("videos"), assets.join("thumbs"));
     for d in [&audio_dir, &video_dir, &thumb_dir] {
         std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
@@ -296,7 +199,7 @@ pub fn download(emit: impl Fn(Value), job: &str, url: &str, assets: &Path, id: &
             os("-o"), audio_dir.join(format!("{id}.%(ext)s")).into(),
             os("-o"), tpl,
         ];
-        let meta = run_pass(&emit, job, "audio", &bin, &path, &args, url, if want.video { (0.0, 20.0) } else { (0.0, 96.0) }).inspect_err(|_| wipe())?;
+        let meta = run_pass(&emit, job, "audio", &k, &args, url, if want.video { (0.0, 20.0) } else { (0.0, 96.0) }).inspect_err(|_| wipe())?;
         let file = file_from(&meta, audio_dir.join(format!("{id}.m4a")));
         let thumb = thumb_dir.join(format!("{id}.jpg"));
         out = json!({
@@ -315,12 +218,12 @@ pub fn download(emit: impl Fn(Value), job: &str, url: &str, assets: &Path, id: &
             // Highest resolution up to 1440p (2K), SDR (HDR looks washed out as a
             // wallpaper), then fps, then bitrate. Any
             // codec: AV1 / VP9 / H.264 are all hardware decoded on Apple silicon.
-            os("-f"), os("bv*[height<=1440]/b[height<=1440]/bv*/b"),
-            os("-S"), os("res:1440,hdr:sdr,fps,vbr,tbr"),
+            os("-f"), os(PICTURE.0),
+            os("-S"), os(PICTURE.1),
             os("--ffmpeg-location"), ff_dir,
             os("-o"), video_dir.join(format!("{id}.%(ext)s")).into(),
         ];
-        match run_pass(&emit, job, "video", &bin, &path, &args, url, if want.audio { (20.0, 98.0) } else { (0.0, 98.0) }) {
+        match run_pass(&emit, job, "video", &k, &args, url, if want.audio { (20.0, 98.0) } else { (0.0, 98.0) }) {
             Ok(meta) => {
                 let file = file_from(&meta, video_dir.join(format!("{id}.mp4")));
                 out["videoFile"] = json!(name_of(&file));
@@ -357,8 +260,7 @@ pub fn merge_av(assets: &Path, video: &str, audio: &str) -> Result<String, Strin
     if !ok(video) || !ok(audio) {
         return Err("Invalid file name.".into());
     }
-    let path = search_path();
-    let ffmpeg = find("ffmpeg", &path).ok_or("ffmpeg is not installed. In Terminal run: brew install ffmpeg")?;
+    let k = kit::find()?;
     let v = assets.join("videos").join(video);
     let a = assets.join("audio").join(audio);
     if !v.is_file() || !a.is_file() {
@@ -372,13 +274,13 @@ pub fn merge_av(assets: &Path, video: &str, audio: &str) -> Result<String, Strin
     let out = assets.join("videos").join(&name);
     let tmp = assets.join("videos").join(format!(".{name}.part.{}", if webm { "webm" } else { "mp4" }));
     // song length (ffprobe), so a longer video does not add silence
-    let dur = find("ffprobe", &path).and_then(|fp| {
-        Command::new(fp).args(["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0"]).arg(&a)
-            .env("PATH", &path).output().ok()
+    let dur = k.ffprobe.as_ref().and_then(|fp| {
+        k.run(fp).args(["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0"]).arg(&a)
+            .output().ok()
             .and_then(|o| String::from_utf8_lossy(&o.stdout).trim().parse::<f64>().ok())
     });
-    let mut cmd = Command::new(&ffmpeg);
-    cmd.env("PATH", &path).args(["-y", "-v", "error", "-i"]).arg(&v).arg("-i").arg(&a)
+    let mut cmd = k.run(&k.ffmpeg);
+    cmd.args(["-y", "-v", "error", "-i"]).arg(&v).arg("-i").arg(&a)
         .args(["-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy"]);
     if webm {
         cmd.args(["-c:a", "libopus", "-b:a", "192k"]);

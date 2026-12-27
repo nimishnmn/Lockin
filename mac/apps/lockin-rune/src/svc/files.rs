@@ -1,14 +1,10 @@
-//! Asset files, image preparation and zip backups / theme presets.
-//!
-//! Images are cropped and resized with macOS's built-in `sips`, so the app
-//! carries no image codecs of its own.
+//! Asset files, and zip backups / theme presets.
 
 use base64::Engine;
 use serde_json::{json, Value};
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 pub const VIDEO_EXTS: &[&str] = &["mp4", "mov", "m4v", "webm"];
 pub const IMAGE_EXTS: &[&str] = &["png", "jpg", "jpeg", "heic", "webp", "gif", "tiff", "bmp"];
@@ -46,64 +42,8 @@ pub fn copy_file(src: &Path, dst: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn sips_size(src: &Path) -> Result<(u32, u32), String> {
-    let out = Command::new("/usr/bin/sips")
-        .args(["-g", "pixelWidth", "-g", "pixelHeight"])
-        .arg(src)
-        .output()
-        .map_err(|e| e.to_string())?;
-    let text = String::from_utf8_lossy(&out.stdout);
-    let grab = |key: &str| {
-        text.lines()
-            .find_map(|l| l.trim().strip_prefix(key).map(|v| v.trim().parse::<u32>().ok()))
-            .flatten()
-    };
-    match (grab("pixelWidth:"), grab("pixelHeight:")) {
-        (Some(w), Some(h)) if w > 0 && h > 0 => Ok((w, h)),
-        _ => Err("That image could not be opened. Choose a PNG, JPG, or JPEG file.".into()),
-    }
-}
-
-fn sips(args: &[String], src: &Path, dst: &Path) -> Result<(), String> {
-    ensure_parent(dst)?;
-    let out = Command::new("/usr/bin/sips")
-        .args(args)
-        .arg(src)
-        .arg("--out")
-        .arg(dst)
-        .output()
-        .map_err(|e| e.to_string())?;
-    if !out.status.success() || !dst.exists() {
-        return Err("That image could not be converted.".into());
-    }
-    Ok(())
-}
-
-/// `centerCropSquareImage`: centre square PNG, 512 × 512 (or the source's
-/// own edge if smaller, never upscaled): sharp in the 44 pt top-bar goal
-/// slot on Retina screens.
-pub fn square_image(src: &Path, dst: &Path) -> Result<(), String> {
-    let (w, h) = sips_size(src)?;
-    let edge = w.min(h).to_string();
-    let tmp = dst.with_extension("crop.png");
-    sips(&["-s".into(), "format".into(), "png".into(), "-c".into(), edge.clone(), edge], src, &tmp)?;
-    let side = w.min(h).min(512).to_string();
-    let r = sips(&["-z".into(), side.clone(), side], &tmp, dst);
-    let _ = fs::remove_file(&tmp);
-    r
-}
-
-/// `prepareWallpaperImage`: PNG no larger than 2560 × 1600.
-pub fn wallpaper_image(src: &Path, dst: &Path) -> Result<(), String> {
-    let (w, h) = sips_size(src)?;
-    let scale = (2560.0 / w as f64).min(1600.0 / h as f64).min(1.0);
-    let mut args: Vec<String> = vec!["-s".into(), "format".into(), "png".into()];
-    if scale < 1.0 {
-        let (nw, nh) = (((w as f64) * scale).round().max(1.0), ((h as f64) * scale).round().max(1.0));
-        args.extend(["-z".into(), (nh as u32).to_string(), (nw as u32).to_string()]);
-    }
-    sips(&args, src, dst)
-}
+pub fn square_image(src: &Path, dst: &Path) -> Result<(), String> { ensure_parent(dst)?; crate::os::square_image(src, dst) }
+pub fn wallpaper_image(src: &Path, dst: &Path) -> Result<(), String> { ensure_parent(dst)?; crate::os::wallpaper_image(src, dst) }
 
 pub fn remove_wallpapers(assets: &Path, mode: &str) {
     if let Ok(entries) = fs::read_dir(assets) {

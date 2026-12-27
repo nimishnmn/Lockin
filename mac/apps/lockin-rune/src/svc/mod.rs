@@ -3,3 +3,4 @@ pub mod audio;
 pub mod backup;
 pub mod files;
 pub mod youtube;
+pub mod kit;

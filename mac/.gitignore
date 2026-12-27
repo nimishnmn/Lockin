@@ -17,3 +17,6 @@ viz-lab/*.wav
 
 # built apps (attached to releases)
 apps/lockin-rune/dist/
+
+# yt-dlp, ffmpeg and Python for Android (see apps/lockin-rune/README.md)
+apps/lockin-rune/android/parts/

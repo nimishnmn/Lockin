@@ -5,6 +5,8 @@ use rune::{Key, KeyEvent, Tx};
 use serde_json::json;
 
 /// Every shortcut, by what it is for. The shortcut window and the About page both draw this.
+/// The way this system writes a shortcut: ⌘W, or Ctrl W.
+pub fn written(k: &str) -> String { if crate::os::MAC { k.to_string() } else { k.replace('⌘', "Ctrl ").replace('⇧', "Shift ") } }
 pub const ALL: [(&str, &[(&str, &str)]); 5] = [
     ("Music", &[("Space  K", "Play or pause"), ("←  →", "Back or forward 10 seconds"), ("⇧←  ⇧→", "Previous or next song"), ("↑  ↓", "Volume"), ("M", "Mute"), ("R", "Loop, repeat, shuffle"), ("B", "Shrink or open the sound bar"), ("⇧B", "Close or bring back the sound bar"), ("V", "Song's video on or off"), ("O", "Visualiser on or off"), ("P", "Playlists"), ("⇧P", "New playlist"), ("A", "Add songs"), ("Y", "Add from YouTube")]),
     ("View", &[("F", "Hide everything but the picture"), ("⇧F", "Fill the screen"), ("C", "Corner view"), ("⌘+  ⌘−  ⌘0", "Interface size"), ("S", "Battery Saver"), ("H  ?", "This list"), ("Esc", "Back"), ("⌘W", "Close the window")]),
@@ -86,7 +88,7 @@ impl S {
         let n = if by > 0 { l.iter().find(|x| **x > cur) } else { l.iter().rev().find(|x| **x < cur) };
         if let Some(n) = n.copied() { m::timer_set(&mut self.store.data, n); self.save(); self.toast(format!("Timer: {}", store::format_preset(n)), tx); }
     }
-    pub fn timer_go(&mut self, tx: &mut Tx) { self.stop_cue(); m::timer_toggle(&mut self.store.data); self.save(); if self.page != 1 { let on = self.d()["lockIn"]["timer"]["isRunning"] == json!(true); self.toast(if on { "Timer started" } else { "Timer paused" }, tx); } }
+    pub fn timer_go(&mut self, tx: &mut Tx) { self.stop_cue(); m::timer_toggle(&mut self.store.data); crate::os::ask_notices(); self.save(); if self.page != 1 { let on = self.d()["lockIn"]["timer"]["isRunning"] == json!(true); self.toast(if on { "Timer started" } else { "Timer paused" }, tx); } }
     fn timer_reset(&mut self, tx: &mut Tx) { let n = self.d()["lockIn"]["timer"]["durationSeconds"].as_i64().unwrap_or(1500); m::timer_set(&mut self.store.data, n); self.save(); if self.page != 1 { self.toast("Timer reset", tx); } }
     pub fn mute(&mut self) { let v = self.vol(); if v > 0.005 { self.set_pref("volBack", json!(v)); self.set_vol(0.0) } else { let b = self.pref_num("volBack", 0.5); self.set_vol(b) } }
     pub fn next_loop(&mut self, tx: &mut Tx) { self.cycle_loop(); let l = match self.loop_mode() { "playlist" => "Repeat playlist", "track" => "Repeat song", "shuffle" => "Shuffle", _ => "Loop off" }; self.toast(l, tx); }

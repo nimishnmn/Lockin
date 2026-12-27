@@ -8,6 +8,8 @@ use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
 const TILES: [(&str, &str); 7] = [("palette", "Appearance"), ("music", "Audio Player"), ("alert", "Alert"), ("bell", "Timer Bell"), ("shield", "Lock-in Mode Enforcement"), ("eye", "Tracker"), ("folder", "Offline Data")];
+/// Blocking isn't on phones yet, so neither are its settings.
+pub fn here(i: usize) -> bool { !phone() || !matches!(i, 2 | 4) }
 /// The tiles, for the corner view.
 pub fn tiles() -> &'static [(&'static str, &'static str)] { &TILES }
 fn field<'a>(s: &'a S, k: &str) -> &'a TextEdit { static E: std::sync::OnceLock<TextEdit> = std::sync::OnceLock::new(); s.fields.get(k).unwrap_or_else(|| E.get_or_init(|| TextEdit::new(""))) }
@@ -68,7 +70,7 @@ impl S {
         for (k, v) in [("base", st(self.look(&md), "theme")), ("theme", "custom"), ("wallpaperImageDataUrl", ""), ("wallpaperAssetPath", "")] { a[k] = json!(v); }
         let p = json!({"app": "lockin", "type": "appearance-preset", "version": 1, "createdAt": store::now_iso(), "appearance": a, "vizSettings": self.viz()});
         let o = FileDialogOptions { title: "Export theme preset".into(), file_name: Some(format!("lockin-{md}-theme-{}.zip", chrono::Local::now().format("%Y-%m-%d-%H%M%S"))), ..Default::default() }.filter("Zip preset", &["zip"]);
-        tx.save_file(o, move |_: &mut S, r, _| if let Ok(Some(out)) = r { let (p, md, wall) = (p.clone(), md.clone(), wall.clone()); job(move || files::write_preset(&files::ensure_zip(&out.to_string_lossy()), &md, &p, wall.as_deref()), |s, r, tx| match r { Ok(()) => s.toast("Theme exported", tx), Err(e) => s.oops(e, tx) }) });
+        crate::pick::save(tx, o, move |out| files::write_preset(out, &md, &p, wall.as_deref()), |s, r, tx| match r { Ok(()) => s.toast("Theme exported", tx), Err(e) => s.oops(e, tx) });
     }
     fn preset_in(&mut self, tx: &mut Tx) {
         let md = self.set_mode_tab.clone();
@@ -109,7 +111,7 @@ impl S {
         let kind = if full { "full" } else { "data" };
         let assets = full.then(|| self.store.assets_dir());
         let o = FileDialogOptions { title: "Save a backup".into(), file_name: Some(format!("lockin-{kind}-backup-{}.zip", chrono::Local::now().format("%Y-%m-%d-%H%M"))), ..Default::default() }.filter("Zip", &["zip"]);
-        tx.save_file(o, move |s: &mut S, r, tx| if let Ok(Some(out)) = r { s.toast("Writing the backup…", tx); let (d, assets) = (d.clone(), assets.clone()); job(move || files::write_backup(&files::ensure_zip(&out.to_string_lossy()), kind, &d, assets.as_deref()), |s, r, tx| match r { Ok(()) => s.toast("Backup saved", tx), Err(e) => s.oops(e, tx) }) });
+        crate::pick::save(tx, o, move |out| { crate::state::post(|s, tx| s.toast("Writing the backup…", tx)); files::write_backup(out, kind, &d, assets.as_deref()) }, |s, r, tx| match r { Ok(()) => s.toast("Backup saved", tx), Err(e) => s.oops(e, tx) });
     }
     fn restore(&mut self, zip: PathBuf) {
         self.modal = Some(Modal::confirm("Restore this backup?", "Everything in Lockin now is replaced by what's in the backup. The older Lockin's own data isn't touched.", "Restore", move |s, tx| {
@@ -140,14 +142,14 @@ impl S {
 }
 
 pub fn view(s: &S, t: &T, w: f32) -> El {
-    let n = if w > 1080.0 { 3 } else if w > 700.0 { 2 } else { 1 };
-    let tiles: Vec<El> = TILES.iter().enumerate().map(|(i, (ic, name))| rise(press(mark(card(t), s, t, &i.to_string(), 24.0 * t.round).key(format!("tile-{i}")).grow(1.0).flex_basis(0.0).min_w(0.0).h(124.0).padding(20.0).justify_between().hover_scale(1.015).hover_border(t.accent.alpha(0.5))
+    let n = if w > 1080.0 { 3 } else if w > 700.0 || phone() { 2 } else { 1 };
+    let tiles: Vec<El> = TILES.iter().enumerate().filter(|(i, _)| here(*i)).map(|(i, (ic, name))| rise(press(mark(card(t), s, t, &i.to_string(), 24.0 * t.round).key(format!("tile-{i}")).grow(1.0).flex_basis(0.0).min_w(0.0).h(if phone() { 100.0 } else { 124.0 }).padding(if phone() { 16.0 } else { 20.0 }).justify_between().hover_scale(1.015).hover_border(t.accent.alpha(0.5))
         .child(row().w_full().justify_between().child(row().size(42.0, 42.0).radius(13.0).center().fill(t.accent.alpha(0.16)).border(1.0, t.accent.alpha(0.24)).child(icon(ic, 20.0, t.ink))).child(icon("right", 16.0, t.faint)))
         .child(line(*name, t.d(16.5, 600.0), t.text)), name, move |s, _| s.open_settings(i)), i + 1, t)).collect();
     let mut grid = still(col()).w_full().gap(16.0);
     let mut it = tiles.into_iter().peekable();
     while it.peek().is_some() { let mut r = still(row()).w_full().gap(16.0); for _ in 0..n { r = r.child(it.next().unwrap_or_else(|| el().grow(1.0).flex_basis(0.0).min_w(0.0).padding(20.0))); } grid = grid.child(r); }
-    scroller("set-scroll").h_full().child(still(col()).w_full().max_w(1180.0).self_center().px(28.0).pt(28.0).pb(140.0).gap(20.0).child(rise(heading(t, "Settings", ""), 0, t)).child(grid))
+    scroller("set-scroll").h_full().child(still(col()).w_full().max_w(1180.0).self_center().px(gutter()).pt(gutter()).pb(below()).gap(20.0).child(rise(row().w_full().justify_between().center_y().child(heading(t, "Settings", "")).children(phone().then(|| btn(t, "to-about", "info", "About", false, |s, _| s.go(6)))), 0, t)).child(grid))
 }
 
 // ───────── the windows ─────────
@@ -180,7 +182,7 @@ fn appearance(s: &S, t: &T) -> El {
     let cur = st(a, "theme").to_string();
     let grid = |light: bool| {
         let mut all: Vec<El> = THEMES.iter().filter(|x| x.light == light).map(|x| swatch(t, &format!("th-{}", x.id), x.name, x, if x.a.is_empty() { t.accent } else { theme::hex(x.a).unwrap_or(t.accent) }, theme::hex(x.b).unwrap_or(t.accent2), cur == x.id, move |s| s.wear(x.id, x.a, x.b))).collect();
-        rows_of(&mut all, 5)
+        rows_of(&mut all, if phone() { 4 } else { 5 })
     };
     let mine: Vec<Value> = s.pref("myThemes").as_array().cloned().unwrap_or_default();
     let mut own: Vec<El> = mine.iter().enumerate().map(|(i, v)| {
@@ -220,8 +222,8 @@ fn appearance(s: &S, t: &T) -> El {
     if mb { mo = mo.child(field_slider(t, "mbv", "Amount", format!("{:.0}%", num("motionBlur", 50.0)), num("motionBlur", 50.0), 0.0, 100.0, 1.0, |s, v, _, _| s.lk("motionBlur", json!(v))))
         .child(toggle_row(t, "mbp", "When changing pages", bp, move |s, _| s.set_pref("blurPages", json!(!bp)))).child(toggle_row(t, "mbs", "When scrolling", bs, move |s, _| s.set_pref("blurScroll", json!(!bs)))); }
     let (sc, tb, wa, wb, fs) = (s.pref_num("scale", 100.0), s.pref_num("topbar", 100.0), s.pref_num("winAlpha", 100.0), s.pref_on("winBlur", true), s.set("fontScale").as_f64().unwrap_or(1.0));
-    let size = sec(t, "").child(lab(t, "Interface size  ⌘+ ⌘− ⌘0", stepper(t, "gui", format!("{sc:.0}%"), |s, by| s.zoom(by)))).child(field_slider(t, "fs", "Text size", pct(fs), fs, 0.8, 1.35, 0.05, |s, v, _, _| { s.store.data["settings"]["fontScale"] = json!((v * 100.0).round() / 100.0); s.save(); }))
-        .child(field_slider(t, "tb", "Top bar size", format!("{tb:.0}%"), tb, 80.0, 130.0, 5.0, |s, v, _, _| s.set_pref("topbar", json!(v)))).child(field_slider(t, "wa", "Window opacity", format!("{wa:.0}%"), wa, 0.0, 100.0, 1.0, |s, v, _, tx| { s.set_pref("winAlpha", json!(v)); s.window_glass(tx); }))
+    let size = sec(t, "").child(lab(t, &if phone() { "Interface size".into() } else { crate::keys::written("Interface size  ⌘+  ⌘−  ⌘0") }, stepper(t, "gui", format!("{sc:.0}%"), |s, by| s.zoom(by)))).child(field_slider(t, "fs", "Text size", pct(fs), fs, 0.8, 1.35, 0.05, |s, v, _, _| { s.store.data["settings"]["fontScale"] = json!((v * 100.0).round() / 100.0); s.save(); }))
+        .children((!phone()).then(|| field_slider(t, "tb", "Top bar size", format!("{tb:.0}%"), tb, 80.0, 130.0, 5.0, |s, v, _, _| s.set_pref("topbar", json!(v))))).children((!phone()).then(|| field_slider(t, "wa", "Window opacity", format!("{wa:.0}%"), wa, 0.0, 100.0, 1.0, |s, v, _, tx| { s.set_pref("winAlpha", json!(v)); s.window_glass(tx); })))
         .children((wa < 99.5).then(|| toggle_row(t, "wb", "Blur the desktop behind", wb, move |s, tx| { s.set_pref("winBlur", json!(!wb)); s.window_glass(tx); })));
     let tint = num("themeTint", 100.0);
     let tab = s.look_tab;
@@ -233,7 +235,7 @@ fn appearance(s: &S, t: &T) -> El {
         _ => {
             let n = own.len();
             let save = (n < 10).then(|| btn(t, "my-add", "plus", "Save these colours", false, |s, tx| { let a = s.look(&s.set_mode_tab).clone(); let mut l = s.pref("myThemes").as_array().cloned().unwrap_or_default(); l.push(json!({"theme": st(&a, "theme"), "primaryColor": st(&a, "primaryColor"), "secondaryColor": st(&a, "secondaryColor"), "themeTint": a["themeTint"].as_f64().unwrap_or(100.0)})); s.set_pref("myThemes", json!(l)); s.toast("Saved to your themes", tx); }));
-            let yours = sec(t, "Yours").children((n > 0).then(|| rows_of(&mut own, 5))).child(row().children(save));
+            let yours = sec(t, "Yours").children((n > 0).then(|| rows_of(&mut own, if phone() { 4 } else { 5 }))).child(row().children(save));
             col().gap(17.0).child(sec(t, "Dark").child(grid(false))).child(sec(t, "Light").child(grid(true))).child(rule(t))
                 .child(sec(t, "Adjust").child(pick("primaryColor", "Main colour", "#42d392")).child(pick("secondaryColor", "Second colour", "#5bc0eb")).child(field_slider(t, "tht", "Theme strength", format!("{tint:.0}%"), tint, 0.0, 200.0, 5.0, |s, v, _, _| s.lk("themeTint", json!(v)))))
                 .child(rule(t)).child(yours).child(rule(t))
@@ -254,7 +256,7 @@ fn rows_of(all: &mut Vec<El>, n: usize) -> El {
 fn swatch(t: &T, key: &str, name: &str, x: &theme::Theme, a: Color, b: Color, on: bool, f: impl Fn(&mut S) + 'static) -> El {
     let (bg, bg2, ink) = (Color::srgb(x.bg), Color::srgb(x.bg2), Color::srgb(x.text));
     let face = el().w_full().h(58.0).radius(13.0).linear_gradient(2.4, [(0.0, bg.mix(a, 0.10)), (1.0, bg)]).border(if on { 2.0 } else { 1.0 }, if on { t.accent } else { t.line })
-        .child(col().pin(Some(11.0), None, Some(0.0), Some(11.0)).w_frac(0.62).radius(8.0).fill(bg2.mix(ink, 0.05)).padding(9.0).gap(6.0).child(el().w(34.0).h(4.0).radius(2.0).fill(ink.alpha(0.9))).child(el().w(22.0).h(4.0).radius(2.0).fill(ink.alpha(0.4))))
+        .child(col().pin(Some(11.0), None, Some(0.0), Some(11.0)).w_frac(0.62).radius(8.0).fill(bg2.mix(ink, 0.05)).padding(9.0).gap(6.0).child(el().w_frac(0.8).max_w(34.0).h(4.0).radius(2.0).fill(ink.alpha(0.9))).child(el().w_frac(0.5).max_w(22.0).h(4.0).radius(2.0).fill(ink.alpha(0.4))))
         .child(col().pin(None, Some(11.0), Some(10.0), None).gap(4.0).child(el().size(13.0, 13.0).radius(6.5).fill(a)).child(el().size(13.0, 13.0).radius(6.5).fill(b)));
     press(col().key(key.to_string()).gap(6.0).items_center().child(face).child(line(name, t.f(11.5, 600.0), if on { t.text } else { t.muted })), name, move |s, _| f(s)).checked(on)
 }
@@ -379,10 +381,11 @@ fn player(s: &S, t: &T) -> El {
         for (k, n, lo, hi, step, u) in viz::SHARED { if viz::uses(&id, k) && !(viz::classic(k) && beating) { let v = o[k].as_f64().unwrap_or(lo); all = all.child(field_slider(t, &format!("vg-{k}"), n, show(v, u), v, lo, hi, step, move |s, v, _, _| s.viz_set(k, json!(v)))); } }
         c = c.child(all.child(row().child(btn(t, "viz-reset", "restore", "Reset visualiser", false, |s, _| { let keep = s.viz()["style"].clone(); s.set_pref("viz", json!({"style": keep})); s.feed_viz(); }))));
     }
+    if phone() { return c; }
     c.child(rule(t)).child(sec(t, "Shortcuts").child(shortcut_list(t, crate::keys::ALL[0].1)))
 }
 fn shortcut_list(t: &T, k: &[(&str, &str)]) -> El {
-    col().w_full().gap(7.0).children(k.iter().map(|(a, b)| row().w_full().gap(12.0).center_y().child(row().w(112.0).gap(4.0).child(row().h(25.0).px(9.0).radius(8.0).center().fill(t.item_hi).border(1.0, t.line).child(tx(*a, t.f(12.0, 650.0), t.text)))).child(tx(*b, t.f(12.5, 500.0), t.muted).wrap().shrink())))
+    col().w_full().gap(7.0).children(k.iter().map(|(a, b)| row().w_full().gap(12.0).center_y().child(row().w(if crate::os::MAC { 112.0 } else { 168.0 }).gap(4.0).child(row().h(25.0).px(9.0).radius(8.0).center().fill(t.item_hi).border(1.0, t.line).child(tx(crate::keys::written(a), t.f(12.0, 650.0), t.text)))).child(tx(*b, t.f(12.5, 500.0), t.muted).wrap().shrink())))
 }
 /// Every shortcut, in two columns.
 pub fn shortcuts(t: &T, two: bool) -> El {
@@ -424,18 +427,18 @@ fn tracker(s: &S, t: &T) -> El {
     let on = s.pref_on("tracking", true);
     let n = s.set("trackingIntervalSeconds").as_i64().unwrap_or(20);
     let li = s.login_item;
-    let mut c = col().w_full().gap(16.0).child(toggle_row(t, "tr-on", "Track apps", on, move |s, _| s.set_pref("tracking", json!(!on))))
-        .child(lab(t, "Look every", stepper(t, "tr-n", format!("{n} s"), move |s, by| { s.store.data["settings"]["trackingIntervalSeconds"] = json!((n + by * 5).clamp(5, 300)); s.save(); })))
-        .child(toggle_row(t, "tr-l", "Open at login", li, move |s, tx| match rune::login_item::set_enabled_with(!li, &crate::shell::login()) { Ok(x) => { s.login_item = x.is_enabled(); s.store.data["settings"]["launchAtLogin"] = json!(s.login_item); s.save(); if !li && !s.login_item { s.toast("Allow Lockin in System Settings › Login Items", tx); let _ = rune::login_item::open_settings(); } } Err(e) => s.oops(format!("{e}"), tx) }));
-    if !s.trusted { c = c.child(row().w_full().padding(12.0).gap(11.0).radius(14.0).center_y().fill(Color::srgb(crate::theme::WARN).alpha(0.12)).child(tx("Needs access to read window titles", t.f(12.5, 500.0), t.text).wrap().grow(1.0).flex_basis(0.0)).child(btn(t, "tr-a", "", "Allow", true, |s, _| crate::shell::ask_access(s)))); }
+    let c = col().w_full().gap(16.0).child(toggle_row(t, "tr-on", "Track apps", on, move |s, _| s.set_pref("tracking", json!(!on))));
+    let mut c = if phone() { c } else { c.child(lab(t, "Look every", stepper(t, "tr-n", format!("{n} s"), move |s, by| { s.store.data["settings"]["trackingIntervalSeconds"] = json!((n + by * 5).clamp(5, 300)); s.save(); })))
+        .child(toggle_row(t, "tr-l", "Open at login", li, move |s, tx| match rune::login_item::set_enabled_with(!li, &crate::shell::login()) { Ok(x) => { s.login_item = x.is_enabled(); s.store.data["settings"]["launchAtLogin"] = json!(s.login_item); s.save(); if !li && !s.login_item { s.toast("Allow Lockin in System Settings › Login Items", tx); let _ = rune::login_item::open_settings(); } } Err(e) => s.oops(format!("{e}"), tx) })) };
+    if !s.trusted { c = c.child(row().w_full().padding(12.0).gap(11.0).radius(14.0).center_y().fill(Color::srgb(crate::theme::WARN).alpha(0.12)).child(tx(if phone() { "Needs “Usage access” to see your apps' time" } else { "Needs access to read window titles" }, t.f(12.5, 500.0), t.text).wrap().grow(1.0).flex_basis(0.0)).child(btn(t, "tr-a", "", "Allow", true, |s, _| crate::shell::ask_access(s)))); }
     c
 }
 fn data(s: &S, t: &T) -> El {
     let n = s.set("autoSaveIntervalSeconds").as_i64().unwrap_or(15);
     let b = s.set("autoBackup");
     let (on, keep, inc) = (b["enabled"] == json!(true), b["keep"].as_i64().unwrap_or(7), b["includeAssets"] == json!(true));
-    let path = |p: &Path| p.to_string_lossy().replace(&*crate::state::home().to_string_lossy(), "~");
-    let place = |key: &str, p: PathBuf, change: El| { let q = p.clone(); row().w_full().padding(12.0).gap(10.0).radius(16.0).center_y().fill(t.item).border(1.0, t.line).child(icon("folder", 17.0, t.ink)).child(line(path(&p), t.m(12.0), t.text).grow(1.0)).child(ghost_btn(t, &format!("{key}-o"), "eye", "Show in Finder", 32.0, t.muted, move |_, tx| { let _ = tx.open_path(q.clone()); })).child(change) };
+    let path = |p: &Path| p.to_string_lossy().replace(&*crate::os::home().to_string_lossy(), "~");
+    let place = |key: &str, p: PathBuf, change: El| { if phone() { return el(); } let q = p.clone(); row().w_full().padding(12.0).gap(10.0).radius(16.0).center_y().fill(t.item).border(1.0, t.line).child(icon("folder", 17.0, t.ink)).child(line(path(&p), t.m(12.0), t.text).grow(1.0)).child(ghost_btn(t, &format!("{key}-o"), "eye", crate::os::SHOW_FILE, 32.0, t.muted, move |_, tx| { let _ = tx.open_path(q.clone()); })).child(change) };
     let mut auto = sec(t, "Daily backup").child(toggle_row(t, "ab", "Back up every day", on, move |s, _| { s.store.data["settings"]["autoBackup"]["enabled"] = json!(!on); s.save(); s.daily_backup(); }));
     if on {
         auto = auto.child(place("bk", s.backup_dir(), btn(t, "bk-c", "", "Change", false, |_, tx| tx.open_folder(FileDialogOptions { title: "Choose the backup folder".into(), ..Default::default() }, |s: &mut S, r, _| if let Ok(Some(d)) = r { s.store.data["settings"]["autoBackup"]["folder"] = json!(d); s.save(); job(move || backup::list(&d), |s, l, _| s.backups = l); }))))
@@ -446,7 +449,7 @@ fn data(s: &S, t: &T) -> El {
             .child(row().child(btn(t, "bk-n", "upload", "Back up now", false, |s, _| s.run_backup(Some("Backup saved")))));
     }
     let last = store::parse_date(s.set("lastSavedAt")).map(|d| d.with_timezone(&chrono::Local).format("%-I:%M:%S %p").to_string()).unwrap_or_default();
-    col().w_full().gap(16.0).child(sec(t, "Data folder").child(place("dt", s.store.storage_dir.clone(), btn(t, "dt-c", "", "Move", false, |s, tx| s.move_data(tx)))).child(lab(t, "Autosave every", stepper(t, "as", format!("{n} s"), move |s, by| { s.store.data["settings"]["autoSaveIntervalSeconds"] = json!((n + by * 5).clamp(5, 300)); s.save(); })))
+    col().w_full().gap(16.0).child(sec(t, if phone() { "Saving" } else { "Data folder" }).child(place("dt", s.store.storage_dir.clone(), btn(t, "dt-c", "", "Move", false, |s, tx| s.move_data(tx)))).child(lab(t, "Autosave every", stepper(t, "as", format!("{n} s"), move |s, by| { s.store.data["settings"]["autoSaveIntervalSeconds"] = json!((n + by * 5).clamp(5, 300)); s.save(); })))
         .child(row().w_full().justify_between().center_y().child(tx(format!("Last saved {last}"), t.f(12.5, 500.0), t.muted)).child(btn(t, "sv", "check", "Save now", false, |s, tx| if s.flush_wait() { s.toast("Saved", tx) } else { s.oops("Couldn't write to the data folder.", tx) }))))
         .child(rule(t)).child(sec(t, "Backup by hand").child(row().w_full().flex_wrap().gap(8.0).child(btn(t, "bh", "upload", "Save a backup", false, |s, _| { let a = [420.0, 320.0]; s.open_menu(a[0], a[1], "Backup", vec![item("database", "Everything, with songs and pictures", |s, tx| s.backup_now(true, tx)), item("list", "Data only", |s, tx| s.backup_now(false, tx))]) })).child(btn(t, "rs", "restore", "Restore a backup", false, |s, tx| s.pick_file(tx, "Choose a backup", "Zip", &["zip"], |s, p, _| s.restore(p)))))).child(rule(t)).child(auto)
 }
@@ -456,7 +459,7 @@ pub fn about(s: &S, t: &T, w: f32) -> El {
     let fact = |ic: &str, a: &str, b: String| glass(row(), t, t.panel, 18.0).grow(1.0).flex_basis(0.0).min_w(164.0).padding(16.0).gap(12.0).center_y().child(icon(ic, 18.0, t.ink)).child(col().grow(1.0).min_w(0.0).child(tx(a, t.f(11.5, 550.0), t.muted)).child(line(b, t.f(13.5, 650.0), t.text)));
     let hero = card(t).matched("c-6a").w_full().padding(40.0).gap(14.0).items_center().child(row().size(92.0, 92.0).radius(28.0).continuous_corners().center().gradient(t.accent.mix(Color::WHITE, 0.16), t.accent).shadow(16.0, 44.0, t.accent.alpha(0.45)).child(icon_w("target", 46.0, 1.8, t.on_accent)))
         .child(tx("Lockin", t.d(38.0, 650.0), t.text)).child(tx(format!("Version {}", env!("CARGO_PKG_VERSION")), t.m(12.0), t.faint));
-    let facts = still(row()).w_full().flex_wrap().gap(12.0).child(rise(fact("database", "Your data", "On this Mac".into()), 1, t)).child(rise(fact("tasks", "Tasks", m::arr(s.d(), "tasks").len().to_string()), 2, t)).child(rise(fact("clock", "Tracked", m::dur(s.hist.segs.iter().map(|x| (x.b - x.a) as f64 / 1000.0).sum())), 3, t));
+    let facts = still(row()).w_full().flex_wrap().gap(12.0).child(rise(fact("database", "Your data", crate::os::HERE.into()), 1, t)).child(rise(fact("tasks", "Tasks", m::arr(s.d(), "tasks").len().to_string()), 2, t)).child(rise(fact("clock", "Tracked", m::dur(s.hist.segs.iter().map(|x| (x.b - x.a) as f64 / 1000.0).sum())), 3, t));
     let words = |k: &str, ic: &'static str, h: &str, p: &str| card(t).key(k.to_string()).grow(1.0).flex_basis(0.0).min_w(260.0).padding(24.0).gap(10.0).child(row().gap(10.0).center_y().child(icon(ic, 17.0, t.ink)).child(tx(h, t.d(17.0, 600.0), t.text))).child(tx(p, t.f(13.5, 500.0).lh(21.0), t.muted).wrap().w_full());
     let me = card(t).w_full().padding(28.0).gap(10.0).child(tx("Built by Nimish Naman", t.d(24.0, 650.0), t.text)).child(tx("I'm an 18-year-old creator from India, and I built lockin' because I want focus, discipline, and deep work to feel practical, visual, and possible in real life.", t.f(14.5, 500.0).lh(23.0), t.muted).wrap().w_full());
     let two = still(row()).w_full().flex_wrap().gap(16.0)
@@ -465,5 +468,5 @@ pub fn about(s: &S, t: &T, w: f32) -> El {
     let link = |k: &str, ic: &str, l: &str, u: &'static str| btn(t, k, ic, l, false, move |_, tx| { let _ = tx.open_url(u); });
     let online = words("ab-on", "star", "Find lockin' Online", "You can follow the project, check updates, and open the public pages for lockin' right from here.").child(row().gap(10.0).child(link("ab-gh", "code", "GitHub", "https://github.com/nimishnmn/Lockin")).child(link("ab-web", "globe", "Website", "https://nimishnmn.github.io/lockinweb/")));
     let words = still(col()).w_full().gap(16.0).child(rise(me, 4, t)).child(two).child(row().w_full().child(rise(online, 7, t)));
-    scroller("about-scroll").h_full().child(still(col()).w_full().max_w(820.0).self_center().px(28.0).pt(34.0).pb(140.0).gap(16.0).child(rise(hero, 0, t)).child(facts).child(words).child(rise(card(t).w_full().padding(24.0).gap(14.0).child(tx("Shortcuts", t.d(17.0, 600.0), t.text)).child(shortcuts(t, w > 700.0)), 8, t)))
+    scroller("about-scroll").h_full().child(still(col()).w_full().max_w(820.0).self_center().px(gutter()).pt(gutter() + 6.0).pb(below()).gap(16.0).child(rise(hero, 0, t)).child(facts).child(words).children((!phone()).then(|| rise(card(t).w_full().padding(24.0).gap(14.0).child(tx("Shortcuts", t.d(17.0, 600.0), t.text)).child(shortcuts(t, w > 700.0)), 8, t))))
 }

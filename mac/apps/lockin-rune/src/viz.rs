@@ -80,14 +80,10 @@ static WALL: Mutex<Option<(f64, f64, Instant)>> = Mutex::new(None);
 pub fn wall_clock(at: f64, dur: f64) { *WALL.lock().unwrap() = Some((at, dur, Instant::now())); }
 fn wall_now() -> Option<f64> { WALL.lock().unwrap().filter(|x| x.2.elapsed() < Duration::from_secs(3)).map(|(p, d, at)| { let x = p + at.elapsed().as_secs_f64(); if d > 1.0 { x % d } else { x } }) }
 
-/// The song as quiet mono samples. What rodio can't read (films, Opus) goes through macOS first.
+/// The song as quiet mono samples. What rodio can't read (films, Opus) is left to the system.
 pub(crate) fn decode(path: &str) -> Option<Vec<i16>> {
     if let Some(v) = decode_file(path) { return Some(v); }
-    let out = std::env::temp_dir().join(format!("lockin2-viz-{}.wav", std::process::id()));
-    let ok = std::process::Command::new("/usr/bin/afconvert").arg(path).args(["-d", "LEI16@32000", "-c", "1", "-f", "WAVE"]).arg(&out).output().is_ok_and(|o| o.status.success());
-    let v = if ok { decode_file(&out.to_string_lossy()) } else { None };
-    let _ = std::fs::remove_file(&out);
-    v
+    crate::os::samples(path, decode_file)
 }
 fn decode_file(path: &str) -> Option<Vec<i16>> {
     use rodio::Source;

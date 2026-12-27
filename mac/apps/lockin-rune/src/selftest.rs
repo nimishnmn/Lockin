@@ -59,8 +59,7 @@ pub fn start() {
         say("next", ask(move |s, _| format!("{} {}", s.play.id, look(s))).unwrap_or_default());
         ask(|s, _| { let d = s.play.dur; s.seek_to(d - 2.0) }); nap(6.0);
         say("ran off the end", ask(move |s, _| format!("{} {}", s.play.id, look(s))).unwrap_or_default());
-        let wav = std::env::temp_dir().join("Lockin 2 test tone.wav");
-        let _ = std::process::Command::new("/usr/bin/afconvert").args(["/System/Library/Sounds/Glass.aiff", "-d", "LEI16", "-f", "WAVE"]).arg(&wav).status();
+        let wav = crate::os::cue("Glass");
         let n = ask(|s, _| crate::model::arr(crate::model::audio(s.d()), "tracks").len());
         let w = wav.clone(); ask(move |s, tx| s.add_songs(vec![w], tx)); nap(2.0);
         say("add a song", format!("{n:?} -> {:?}", ask(|s, _| crate::model::arr(crate::model::audio(s.d()), "tracks").len())));
@@ -89,6 +88,11 @@ pub fn start() {
     });
 }
 
+#[cfg(not(target_os = "macos"))] fn float() {}
+#[cfg(not(target_os = "macos"))] fn covered() -> Vec<(i32, bool)> { vec![] }
+#[cfg(target_os = "macos")] use appkit::{covered, float};
+#[cfg(target_os = "macos")]
+mod appkit {
 /// Every window of this app, as AppKit objects.
 fn windows(mut f: impl FnMut(*mut std::ffi::c_void)) {
     use std::ffi::c_void;
@@ -102,7 +106,7 @@ fn windows(mut f: impl FnMut(*mut std::ffi::c_void)) {
 #[link(name = "objc")]
 unsafe extern "C" { fn objc_getClass(n: *const std::ffi::c_char) -> *mut std::ffi::c_void; fn sel_registerName(n: *const std::ffi::c_char) -> *mut std::ffi::c_void; fn objc_msgSend(); }
 /// Keeps the test window in view, small, and out of the way of the mouse.
-fn float() {
+pub fn float() {
     use std::ffi::c_void;
     windows(|w| unsafe {
         let set: extern "C" fn(*mut c_void, *mut c_void, isize) = std::mem::transmute(objc_msgSend as *const ());
@@ -124,7 +128,7 @@ fn wide(w: *mut std::ffi::c_void) -> f64 {
     unsafe { let f: extern "C" fn(*mut std::ffi::c_void, *mut std::ffi::c_void) -> R = std::mem::transmute(objc_msgSend as *const ()); f(w, sel_registerName(c"frame".as_ptr())).2 }
 }
 /// Whether each window is covered, as macOS sees it.
-fn covered() -> Vec<(i32, bool)> {
+pub fn covered() -> Vec<(i32, bool)> {
     use std::ffi::c_void;
     let mut v = vec![];
     windows(|w| unsafe {
@@ -132,4 +136,5 @@ fn covered() -> Vec<(i32, bool)> {
         v.push((wide(w) as i32, get(w, sel_registerName(c"occlusionState".as_ptr())) & 2 == 0));
     });
     v
+}
 }

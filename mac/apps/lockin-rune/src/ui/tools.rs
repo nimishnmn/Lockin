@@ -9,11 +9,6 @@ use std::path::{Path, PathBuf};
 
 pub const AUDIO_EXTS: [&str; 9] = ["mp3", "m4a", "aac", "wav", "flac", "ogg", "aif", "aiff", "mp4"];
 
-/// Length in seconds: the decoder's, else what macOS reads from the file.
-fn length(p: &Path) -> f64 {
-    let o = std::process::Command::new("/usr/bin/afinfo").arg("-b").arg("-r").arg(p).output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
-    o.split_whitespace().collect::<Vec<_>>().windows(2).find(|w| w[1].starts_with("sec")).and_then(|w| w[0].parse().ok()).unwrap_or(0.0)
-}
 impl S {
     /// Copy chosen or dropped songs into the library.
     pub fn add_songs(&mut self, paths: Vec<PathBuf>, tx: &mut Tx) {
@@ -27,7 +22,7 @@ impl S {
             let id = store::new_id("track");
             let file = format!("{id}.{}", files::ext_of(&src));
             files::copy_file(&src, &assets.join("audio").join(&file))?;
-            Ok(json!({"id": id, "name": name, "fileName": file, "sourceType": "offline", "sourceUrl": "", "videoId": "", "playlistSourceId": "", "thumbnailUrl": "", "thumbAssetPath": "", "videoAssetPath": "", "videoHasAudio": false, "assetPath": format!("assets/audio/{file}"), "durationSeconds": length(&src).round(), "fileUrl": "", "createdAt": store::now_iso()}))
+            Ok(json!({"id": id, "name": name, "fileName": file, "sourceType": "offline", "sourceUrl": "", "videoId": "", "playlistSourceId": "", "thumbnailUrl": "", "thumbAssetPath": "", "videoAssetPath": "", "videoHasAudio": false, "assetPath": format!("assets/audio/{file}"), "durationSeconds": crate::os::length(&src).round(), "fileUrl": "", "createdAt": store::now_iso()}))
         }).collect::<Vec<Result<Value, String>>>(), move |s, r, tx| {
             let mut ok = 0;
             for t in r { match t { Ok(t) => { let id = st(&t, "id").to_string(); m::add_track(&mut s.store.data, t); m::in_playlist(&mut s.store.data, &pl, &id, true); ok += 1; } Err(e) => s.oops(e, tx) } }
@@ -35,7 +30,7 @@ impl S {
         });
     }
     fn delete_song(&mut self, id: &str, tx: &mut Tx) {
-        if self.play.id == id { self.set_playing(false, tx); audio::send(audio::Cmd::Unload { id: "song".into() }); self.play = Default::default(); self.wall_state(); }
+        if self.play.id == id { self.set_playing(false, tx); audio::send(audio::Cmd::Unload { id: "song".into() }); self.play = Default::default(); crate::os::media_off(); self.wall_state(); }
         for f in m::remove_track(&mut self.store.data, id) { if let Some(p) = self.store.resolve(&f) { std::fs::remove_file(p).ok(); } }
         self.save();
         self.toast("Song deleted", tx);
@@ -53,6 +48,7 @@ impl S {
         if self.yt.job.is_some() { return self.oops("One download at a time.", tx); }
         if url.trim().is_empty() { return self.oops("Paste a YouTube link first.", tx); }
         let jid = store::new_id("dl");
+        crate::os::fetching(true);
         (self.yt.job, self.yt.pct, self.yt.note, self.yt.bad) = (Some(jid.clone()), 0.0, "Starting…".into(), false);
         (self.yt.stage, self.yt.size) = ("ready", String::new());
         let (assets, whole, pl) = (self.store.assets_dir(), want.audio, self.playlist.clone());
@@ -62,7 +58,11 @@ impl S {
             let video = st(&v, "part") == "video";
             let mb = |k: &str| v[k].as_f64().map(|b| b / 1_048_576.0);
             s.yt.pct = v["percent"].as_f64().unwrap_or(0.0);
+            // (Windows and Android bring their own yt-dlp, set up once)
+            let tools = st(&v, "part") == "tools";
             (s.yt.stage, s.yt.note) = match (st(&v, "stage"), video) {
+                ("process", _) if tools => ("process", "Setting up the downloader".into()),
+                _ if tools => ("download", "Getting the downloader, only this once".into()),
                 ("process", _) => ("process", match st(&v, "step") { "ExtractAudio" => "Processing the sound", x if x.starts_with("Thumbnails") => "Processing the cover", _ => "Processing" }.into()),
                 ("ready", true) => ("ready", "Finding the video".into()), ("ready", _) => ("ready", "Finding the song".into()),
                 (_, true) => ("download", "Downloading the video".into()), _ => ("download", "Downloading the song".into()),
@@ -72,10 +72,11 @@ impl S {
                 _ => String::new(),
             };
         }), &jid, &u, &assets, &id2, want), move |s, r, tx| {
-            s.yt.job = None; s.yt.pct = 0.0;
+            s.yt.job = None; s.yt.pct = 0.0; s.yt.version.clear(); s.yt_version();
+            crate::os::fetching(false);
             match r {
                 Err(e) if e == "Cancelled." => { s.yt.note = String::new(); s.toast("Download cancelled", tx); }
-                Err(e) => { s.yt.note = e; s.yt.bad = true; }
+                Err(e) => { if s.modal.is_none() { s.oops(format!("Download failed. {e}"), tx); } s.yt.note = e; s.yt.bad = true; }
                 Ok(v) => {
                     let video = Some(st(&v, "videoFile")).filter(|x| !x.is_empty()).map(|x| format!("assets/videos/{x}")).unwrap_or_default();
                     s.yt.note = match v["videoError"].as_str() { Some(e) => { s.yt.bad = true; format!("The song is in. Its video failed: {e}") } None => String::new() };
@@ -131,13 +132,16 @@ impl S {
         self.open_menu(x, y, name, v);
     }
     pub fn new_playlist(&mut self) { self.modal = Some(Modal::prompt("New playlist", "Name", "", "Create", |s, n, _| { let id = m::create_playlist(&mut s.store.data, n); s.playlist = id; true })); }
+    fn yt_version(&mut self) {
+        if self.yt.version.is_empty() { job(youtube::status, |s, v, _| { s.yt.version = if v["ok"] == json!(true) { st(&v, "version").into() } else { String::new() }; if v["ok"] != json!(true) { s.yt.note = st(&v, "error").into(); s.yt.bad = crate::os::MAC; } }); }
+    }
     pub fn open_youtube(&mut self) {
         self.modal = Some(Modal::YouTube);
-        if self.yt.version.is_empty() { job(youtube::status, |s, v, _| { s.yt.version = if v["ok"] == json!(true) { st(&v, "version").into() } else { String::new() }; if v["ok"] != json!(true) { s.yt.note = st(&v, "error").into(); s.yt.bad = true; } }); }
+        self.yt_version();
     }
     pub fn choose_songs(&mut self, tx: &mut Tx) {
         let o = FileDialogOptions { title: "Add songs".into(), ..Default::default() }.filter("Songs", &AUDIO_EXTS);
-        tx.open_files(o, |s: &mut S, r, tx| if let Ok(Some(v)) = r { if !v.is_empty() { s.add_songs(v, tx) } });
+        crate::pick::many(tx, o, |s, v, tx| s.add_songs(v, tx));
     }
 }
 
@@ -145,7 +149,7 @@ pub fn view(s: &S, t: &T, w: f32) -> El {
     let two = w > 1040.0;
     let (a, b) = (rise(timer(s, t), 1, t), rise(music(s, t, w), 2, t));
     let body = if two { still(row()).w_full().gap(18.0).items_start().child(a.w(372.0)).child(b.grow(1.0).flex_basis(0.0).min_w(0.0)) } else { still(col()).w_full().gap(18.0).child(a.w_full()).child(b.w_full()) };
-    scroller("tools-scroll").h_full().child(still(col()).w_full().max_w(1320.0).self_center().px(28.0).pt(28.0).pb(140.0).gap(18.0).child(rise(heading(t, "Tools", ""), 0, t)).child(body))
+    scroller("tools-scroll").h_full().child(still(col()).w_full().max_w(1320.0).self_center().px(gutter()).pt(gutter()).pb(below()).gap(18.0).child(rise(heading(t, "Tools", ""), 0, t)).child(body))
 }
 pub fn left(s: &S) -> i64 {
     let tm = &s.d()["lockIn"]["timer"];
@@ -159,7 +163,7 @@ fn timer(s: &S, t: &T) -> El {
     let face = el().size(z, z).self_center().child(ring("timer-ring", z, 12.0, left as f32 / total.max(1) as f32, t.item_hi, t.accent, t.accent2, &s.tring))
         .child(col().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).center().gap(5.0).child(RollingText::new("timer-t", store::format_countdown(left)).font(t.d(if left >= 3600 { 38.0 } else { 50.0 }, 600.0)).color(t.text).motion_blur(!t.calm).build(&k)).child(tx(if run { format!("ends {}", store::parse_date(&tm["endsAt"]).map(|d| d.with_timezone(&chrono::Local).format("%-I:%M %p").to_string()).unwrap_or_default()) } else if left == 0 { "Done".into() } else if left < total { "Paused".into() } else { "Ready".into() }, t.f(12.5, 550.0), t.muted)));
     let ctl = row().w_full().justify_center().gap(12.0).center_y().child(icon_btn(t, "t-reset", "restore", "Reset", 44.0, move |s, _| { m::timer_set(&mut s.store.data, total); s.save(); }))
-        .child(press(row().key("t-go").h(50.0).px(28.0).gap(10.0).radius(25.0).center().gradient(t.accent.mix(Color::WHITE, 0.12), t.accent).shadow(8.0, 24.0, t.accent.alpha(0.4)).child(icon_w(if run { "pause" } else { "play" }, 19.0, if run { 3.0 } else { 1.6 }, t.on_accent)).child(tx(if run { "Pause" } else if left < total && left > 0 { "Resume" } else { "Start" }, t.f(15.0, 680.0), t.on_accent)), if run { "Pause the timer" } else { "Start the timer" }, |s, _| { s.stop_cue(); m::timer_toggle(&mut s.store.data); s.save(); }))
+        .child(press(row().key("t-go").h(50.0).px(28.0).gap(10.0).radius(25.0).center().gradient(t.accent.mix(Color::WHITE, 0.12), t.accent).shadow(8.0, 24.0, t.accent.alpha(0.4)).child(icon_w(if run { "pause" } else { "play" }, 19.0, if run { 3.0 } else { 1.6 }, t.on_accent)).child(tx(if run { "Pause" } else if left < total && left > 0 { "Resume" } else { "Start" }, t.f(15.0, 680.0), t.on_accent)), if run { "Pause the timer" } else { "Start the timer" }, |s, _| { s.stop_cue(); m::timer_toggle(&mut s.store.data); crate::os::ask_notices(); s.save(); }))
         .child(icon_btn(t, "t-bell", "bell", "Timer bell", 44.0, |s, _| s.open_settings(3)));
     let unit = |key: &'static str, name: &str, v: i64, by: i64| {
         let b = |dir: i64| move |s: &mut S, _: &mut Tx| { let d = &s.d()["lockIn"]["timer"]; if d["isRunning"] == json!(true) { return; } let n = d["durationSeconds"].as_i64().unwrap_or(1500) + by * dir; if n > 0 { m::timer_set(&mut s.store.data, n); s.save(); } };
@@ -199,7 +203,7 @@ fn music(s: &S, t: &T, w: f32) -> El {
     let c2 = cid.clone();
     let tools = row().w_full().flex_wrap().gap(9.0).center_y().child(el().grow(1.0).min_w(170.0).child(input(t, "search", &s.search, "Search songs", |s| Some(&mut s.search)).h(38.0).py((38.0 - 14.0 * t.fs * 1.36) / 2.0).radius(19.0)))
         .children((!sys).then(|| btn(t, "pl-pick", "music", "Choose songs", false, move |s, _| s.modal = Some(Modal::Songs(c2.clone()))))).child(btn(t, "add-songs", "plus", "Add files", false, |s, tx| s.choose_songs(tx))).child(btn(t, "yt-open", "download", "YouTube", true, |s, _| s.open_youtube()));
-    let list = if songs.is_empty() { empty(t, "music", if !q.is_empty() { "No songs match." } else if sys { "No songs yet. Drop some here." } else { "This playlist is empty." }) } else { col().w_full().gap(3.0).children(songs.iter().enumerate().map(|(i, x)| song_row(s, t, x, &cid, i, w))) };
+    let list = if songs.is_empty() { empty(t, "music", if !q.is_empty() { "No songs match." } else if sys && phone() { "No songs yet." } else if sys { "No songs yet. Drop some here." } else { "This playlist is empty." }) } else { col().w_full().gap(3.0).children(songs.iter().enumerate().map(|(i, x)| song_row(s, t, x, &cid, i, w))) };
     (if s.drop_hover { card(t).border(2.0, t.accent) } else { card(t) }).key("music-card").matched("c-1b").padding(22.0).gap(15.0)
         .child(row().w_full().justify_between().center_y().child(row().gap(10.0).center_y().child(icon("music", 17.0, t.ink)).child(tx("Focus audio", t.d(17.0, 600.0), t.text))).children(s.yt.job.is_some().then(|| press(row().key("dl-chip").h(28.0).px(12.0).gap(8.0).radius(14.0).center().fill(t.accent.alpha(0.16)).child(icon("download", 13.0, t.ink)).child(tx(match s.yt.stage { "download" => format!("{:.0}%", s.yt.pct), "process" => "Processing".into(), _ => "Getting ready".into() }, t.m(11.5), t.text)), "Show the download", |s, _| s.modal = Some(Modal::YouTube)))))
         .child(shelf).child(tools).child(list.key(format!("songs-{cid}")).transition(Transition::opacity().combined(slide(10.0))))
@@ -251,9 +255,9 @@ pub fn youtube(s: &S, t: &T) -> El {
             .child(dl_bar(t, y, 7.0))
             .child(row().h(16.0).child(tx(if y.size.is_empty() { " ".to_string() } else { y.size.clone() }, t.m(11.0), t.faint))).transition(Transition::opacity()));
     } else if !y.note.is_empty() { c = c.child(row().w_full().padding(12.0).gap(10.0).radius(13.0).fill(Color::srgb(if y.bad { BAD } else { OK }).alpha(0.12)).child(icon(if y.bad { "alert" } else { "done" }, 16.0, Color::srgb(if y.bad { BAD } else { OK }))).child(tx(y.note.clone(), t.f(12.5, 500.0), t.text).wrap().shrink())); }
-    let foot = row().w_full().justify_between().center_y().child(row().gap(8.0).center_y().child(tx(if y.version.is_empty() { "yt-dlp".into() } else { format!("yt-dlp {}", y.version) }, t.m(11.0), t.faint)).child(chip(t, "yt-up", "Check for update", false, |s, tx| {
+    let foot = row().w_full().justify_between().center_y().child(row().gap(8.0).center_y().children((!phone()).then(|| tx(if y.version.is_empty() { "yt-dlp".into() } else { format!("yt-dlp {}", y.version) }, t.m(11.0), t.faint))).child(chip(t, "yt-up", "Check for update", false, |s, tx| {
         s.toast("Checking yt-dlp…", tx);
-        job(|| { let c = youtube::check_update(); if c["ok"] != json!(true) { return Err(st(&c, "error").to_string()); } if c["outdated"] != json!(true) { return Ok((st(&c, "version").to_string(), false)); } youtube::update(|_| {}).map(|v| (st(&v, "version").to_string(), v["changed"] == json!(true))) },
+        job(|| { let c = youtube::check_update(); if c["ok"] != json!(true) { return Err(st(&c, "error").to_string()); } if c["outdated"] != json!(true) { return Ok((st(&c, "version").to_string(), false)); } youtube::update().map(|v| (st(&v, "version").to_string(), v["changed"] == json!(true))) },
             |s, r, tx| match r { Ok((v, ch)) => { s.toast(if ch { format!("yt-dlp updated to {v}") } else { "yt-dlp is up to date".into() }, tx); s.yt.version = v; } Err(e) => s.oops(e, tx) });
     })));
     c.child(foot.child(if busy { btn(t, "yt-stop", "x", "Cancel", false, |s, _| if let Some(j) = s.yt.job.clone() { std::thread::spawn(move || youtube::cancel(&j)); }) } else { btn(t, "yt-go", "download", "Download", true, go) }))

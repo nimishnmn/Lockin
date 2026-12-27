@@ -49,7 +49,7 @@ pub struct S {
     pub search: TextEdit, pub playlist: String, pub lock_app: TextEdit, pub lock_tags: TextEdit,
     /// The row the keyboard is on.
     pub cursor: Option<String>,
-    pub menu: Option<Menu>, pub modal: Option<Modal>, pub toasts: Vec<Toast>, toast_n: u64,
+    pub zoomed: std::cell::Cell<f32>, pub menu: Option<Menu>, pub modal: Option<Modal>, pub toasts: Vec<Toast>, toast_n: u64,
     pub focus_view: bool, pub full: bool, pub visible: bool,
     pub play: Play, /// The last song's film, held until the next one has a picture.
     pub old_film: Option<(u32, Player)>, pub seek: Live<f32>, pub time_txt: LiveText, pub ring: Live<[f32; 2]>, pub tring: Live<[f32; 2]>, pub nudge: Live<[f32; 2]>, pub drag: Live<[f32; 2]>, pub wall: Option<Wall>, pub yt: Yt,
@@ -62,10 +62,9 @@ pub struct S {
 }
 
 // ───────── where things live ─────────
-pub fn home() -> PathBuf { PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/tmp".into())) }
 /// (application support, documents). `LOCKIN2_HOME` points both at a test folder.
 pub fn roots() -> (PathBuf, PathBuf) {
-    match std::env::var("LOCKIN2_HOME") { Ok(h) => (PathBuf::from(&h).join("support"), PathBuf::from(h).join("documents")), _ => (home().join("Library/Application Support"), home().join("Documents")) }
+    match std::env::var("LOCKIN2_HOME") { Ok(h) => (PathBuf::from(&h).join("support"), PathBuf::from(h).join("documents")), _ => crate::os::roots() }
 }
 pub fn documents() -> PathBuf { roots().1 }
 pub fn data_dir() -> PathBuf { documents().join("Lockin 2 data") }
@@ -80,7 +79,7 @@ fn first_run(support: &Path, dst: &Path) {
     let part = dst.with_extension("partial");
     let _ = std::fs::remove_dir_all(&part);
     let _ = dst.parent().map(std::fs::create_dir_all);
-    let ok = std::process::Command::new("/bin/cp").args(["-c", "-R"]).arg(&src).arg(&part).status().is_ok_and(|s| s.success());
+    let ok = crate::os::copy_tree(&src, &part);
     if ok && !dst.exists() { let _ = std::fs::rename(&part, dst); } else { let _ = std::fs::remove_dir_all(&part); }
 }
 
@@ -96,6 +95,8 @@ pub fn load() -> S {
         let _ = std::fs::write(&cfg, json!({"storageDirectory": data_dir()}).to_string());
     }
     let mut store = Store::load(&support2, &docs);
+    // a phone's own buttons set the volume
+    if fresh && crate::os::PHONE { store.data["lockIn"]["audio"]["volume"] = json!(1.0); }
     if fresh {
         let b = &mut store.data["settings"]["autoBackup"];
         for k in ["folder", "lastAt", "lastPath", "lastError"] { b[k] = json!(""); }
@@ -115,7 +116,7 @@ pub fn load() -> S {
         store, prefs, hist, page, dir: 1, expanded: HashSet::new(), sub_draft: None, shake: String::new(), swipe: None,
         cal: Calendar { y: t.year(), m: t.month(), sel: t, dir: 0, flip: 0 }, day_clip: vec![],
         search: TextEdit::new(""), playlist, lock_app: TextEdit::new(""), lock_tags: TextEdit::new(""),
-        cursor: None, menu: None, modal: None, toasts: vec![], toast_n: 0, focus_view: false, full: false, visible: true,
+        cursor: None, menu: None, modal: None, toasts: vec![], toast_n: 0, focus_view: false, zoomed: std::cell::Cell::new(1.0), full: false, visible: true,
         play: Play { id, pos, dur, ..Default::default() }, old_film: None, seek: Live::new(0.0), time_txt: LiveText::new(m::clock(pos)), ring: Live::new([0.0, 0.0]), tring: Live::new([0.0, 0.0]), nudge: Live::new([0.0, 0.0]), drag: Live::new([0.0, 0.0]), wall: None,
         yt: Yt { url: TextEdit::new(""), video: true, job: None, note: String::new(), pct: 0.0, stage: "", size: String::new(), version: String::new(), bad: false },
         now_app: None, last_track: None, trusted: true, block: None, snooze_until: None, low_power_auto: false, power_need: None,
@@ -201,8 +202,8 @@ impl S {
         if self.headless { return; }
         let (t, b) = (title.to_string(), body.to_string());
         std::thread::spawn(move || {
-            if rune_notify::available() && rune_notify::post(&rune_notify::Notification::new(store::new_id("n"), t.clone()).body(b.clone())) { return; }
-            let _ = std::process::Command::new("/usr/bin/osascript").args(["-e", "on run argv", "-e", "display notification (item 2 of argv) with title (item 1 of argv)", "-e", "end run"]).args([t, b]).output();
+            if !crate::os::PHONE && rune_notify::available() && rune_notify::post(&rune_notify::Notification::new(store::new_id("n"), t.clone()).body(b.clone())) { return; }
+            crate::os::tell(t, b);
         });
     }
 
@@ -370,7 +371,16 @@ impl S {
         self.sound(if on { Cmd::Play { id, pos } } else { Cmd::Pause { id, pos } });
         if !on { self.save(); }
         self.wall_state();
+        self.lock_screen();
         kick();
+    }
+    /// The phone's lock screen shows the song too.
+    fn lock_screen(&self) {
+        if !crate::os::PHONE { return; }
+        let Some(t) = self.song() else { return crate::os::media_off() };
+        let cover = Some(s(t, "thumbAssetPath")).filter(|p| !p.is_empty()).and_then(|p| self.store.resolve(p)).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+        let list = m::playlist(self.d(), s(m::audio(self.d()), "activePlaylistId")).map_or("Lockin", |p| s(p, "name"));
+        crate::os::media(s(t, "name"), list, &cover, self.play.playing, self.play.pos, self.play.dur);
     }
     pub fn seek_to(&mut self, pos: f64) {
         let pos = pos.clamp(0.0, (self.play.dur - 0.1).max(0.0));
@@ -380,6 +390,7 @@ impl S {
         self.sound(Cmd::Seek { id: SONG.into(), pos });
         if let Some(v) = &self.play.video { v.seek(pos); }
         self.show_pos();
+        self.lock_screen();
     }
     fn show_pos(&self) {
         self.seek.set(if self.play.dur > 0.0 { (self.play.pos / self.play.dur).clamp(0.0, 1.0) as f32 } else { 0.0 });
@@ -403,6 +414,7 @@ impl S {
     pub fn close_bar(&mut self, tx: &mut Tx) {
         if self.play.playing { self.set_playing(false, tx); }
         self.set_pref("barHidden", json!(true));
+        crate::os::media_off();
         self.wall_state();
     }
     /// Tells the visualiser what is playing and how it should look.
@@ -447,7 +459,7 @@ impl S {
     // ───────── cues: timer bell, alerts, block screen ─────────
     pub fn cue(&self, sound: &Value, fallback: &str) {
         let rel = s(sound, "assetPath");
-        let path = if rel.is_empty() { None } else { self.store.resolve(rel).filter(|p| p.is_file()) }.unwrap_or_else(|| PathBuf::from(format!("/System/Library/Sounds/{fallback}.aiff")));
+        let path = if rel.is_empty() { None } else { self.store.resolve(rel).filter(|p| p.is_file()) }.unwrap_or_else(|| crate::os::cue(fallback));
         let v = sound["volume"].as_f64().unwrap_or(0.82);
         self.play_file(CUE, path, v);
     }
@@ -516,8 +528,9 @@ impl S {
         // the lock-in timer
         if self.d()["lockIn"]["timer"]["isRunning"] == json!(true) {
             if store::refresh_timer(&mut self.store.data, now) {
-                self.cue(&self.d()["lockIn"]["bell"].clone(), "Glass");
-                if !self.visible { self.notify("Lock-in timer finished", "Time's up. Nice work."); }
+                // (hidden on a phone, its alarm clock rings instead)
+                if self.visible || !crate::os::PHONE { self.cue(&self.d()["lockIn"]["bell"].clone(), "Glass"); }
+                if !self.visible && !crate::os::PHONE { self.notify("Lock-in timer finished", "Time's up. Nice work."); }
                 self.go(1);
                 self.toast("Time's up. Nice work.", tx);
                 self.save();
@@ -591,6 +604,30 @@ impl S {
         if self.tick_n % 40 == 0 { lockin_data::usage::compact(&mut self.store.data, Local::now()); }
         if self.visible && self.page == 0 { self.hist = History::parse(self.d()); }
         let _ = new;
+        self.visible
+    }
+    /// Android's log since `from`. Read again from the same place it gives the same list, so what was added from there on is replaced.
+    pub fn add_usage(&mut self, from: i64, now: i64, open: i64, rows: Vec<(i64, i64, String)>) -> bool {
+        // the last few seconds may still be missing something
+        let next = if open > 0 { open } else { now - 10_000 };
+        USED_TO.store(next, Relaxed);
+        self.set_pref("usageTo", json!(next));
+        if !self.pref_on("tracking", true) { return false; }
+        let goal = self.d()["activeGoalId"].clone();
+        let at = |ms: i64| chrono::DateTime::<Utc>::from_timestamp_millis(ms).unwrap_or_default().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+        let Some(v) = self.store.data["usageSegments"].as_array_mut() else { return false };
+        while v.last().is_some_and(|x| s(x, "source") == "android-usage" && store::parse_date(&x["start"]).is_some_and(|d| d.timestamp_millis() >= from)) { v.pop(); }
+        let mut before: Option<(i64, i64, String)> = None;
+        let mut put = |r: (i64, i64, String)| v.push(json!({"id": store::new_id("segment"), "goalId": goal, "appName": r.2, "windowTitle": "", "start": at(r.0), "end": at(r.1), "durationSeconds": ((r.1 - r.0) as f64 / 1000.0).round().max(1.0) as i64, "source": "android-usage"}));
+        for r in rows {
+            // moving between an app's own screens isn't leaving it
+            match &mut before { Some(b) if b.2 == r.2 && r.0 - b.1 < 3000 => b.1 = r.1, _ => if let Some(b) = before.replace(r) { put(b) } }
+        }
+        if let Some(b) = before { put(b); }
+        self.last_track = Some(Local::now());
+        self.dirty_soon();
+        lockin_data::usage::compact(&mut self.store.data, Local::now());
+        self.hist = History::parse(self.d());
         self.visible
     }
     pub fn show_block(&mut self, app: &str) {
@@ -707,6 +744,53 @@ static FAST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(
 static LOCKIN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(20_000);
 use std::sync::atomic::Ordering::Relaxed;
 
+static POWER: OnceLock<std::thread::Thread> = OnceLock::new();
+static USAGE: OnceLock<std::thread::Thread> = OnceLock::new();
+static USED_TO: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(-1);
+static SEEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+/// Android keeps the log itself, also while Lockin is closed, so this only reads it, and only while Lockin is on screen.
+fn read_usage() {
+    USAGE.set(std::thread::current()).ok();
+    if let Some(h) = HANDLE.get() { h.update_if(|s, _| { USED_TO.store(s.prefs["usageTo"].as_i64().unwrap_or(0), Relaxed); if let Some(t) = USAGE.get() { t.unpark(); } false }); }
+    loop {
+        let from = USED_TO.load(Relaxed);
+        if from >= 0 && SEEN.load(Relaxed) && crate::os::trusted() {
+            let now = Utc::now().timestamp_millis();
+            // the first time, as far back as Android remembers
+            if let Some((open, rows)) = crate::os::usage(if from == 0 { now - 9 * 86_400_000 } else { from }) {
+                if let Some(h) = HANDLE.get() { h.update_if(move |s, _| s.add_usage(from, now, open, rows)); }
+            }
+        }
+        std::thread::park_timeout(Duration::from_secs(20));
+    }
+}
+/// What the phone tells Lockin (`Bridge.kt`).
+#[cfg(target_os = "android")]
+pub fn command(what: String, value: i64) {
+    match what.as_str() {
+        "show" => { SEEN.store(true, Relaxed); for t in [&USAGE, &POWER] { if let Some(t) = t.get() { t.unpark(); } } }
+        "hide" => SEEN.store(false, Relaxed),
+        "end" => { audio::send(Cmd::StopAll); return; }
+        _ => {}
+    }
+    let Some(h) = HANDLE.get() else { return };
+    h.update(move |s, tx| match what.as_str() {
+        "show" => { crate::os::alarm(0); if !s.visible { s.shown(); } }
+        "hide" => {
+            s.visible = false; s.menu = None;
+            let t = &s.d()["lockIn"]["timer"];
+            if t["isRunning"] == json!(true) && let Some(e) = store::parse_date(&t["endsAt"]) { crate::os::alarm(e.timestamp_millis()); }
+            s.wall_state(); s.flush();
+        }
+        "play" => if !s.play.playing { s.set_playing(true, tx) },
+        "pause" => if s.play.playing { s.set_playing(false, tx) },
+        "next" => s.step(1, false, tx),
+        "prev" => if s.play.pos > 4.0 { s.seek_to(0.0) } else { s.step(-1, false, tx) },
+        "seek" => s.seek_to(value as f64 / 1000.0),
+        _ => {}
+    });
+}
 pub fn start_threads() {
     // the clock: 4 times a second while music plays, else on each whole second
     std::thread::Builder::new().name("ticker".into()).spawn(|| {
@@ -725,34 +809,27 @@ pub fn start_threads() {
             std::thread::park_timeout(Duration::from_millis(if FAST.load(Relaxed) { 250 } else { (1000 - ms % 1000).max(20) + 4 }));
         }
     }).expect("ticker");
+    if crate::os::PHONE { std::thread::Builder::new().name("tracker".into()).spawn(read_usage).expect("tracker"); }
     // which app is in front
-    std::thread::Builder::new().name("tracker".into()).spawn(|| {
+    else { std::thread::Builder::new().name("tracker".into()).spawn(|| {
         let mut last = Instant::now() - Duration::from_secs(99);
         let mut last_app = String::new();
         loop {
             let gap = LOCKIN.load(Relaxed);
             std::thread::sleep(Duration::from_millis(if gap <= 500 { 500 } else { 1500 }));
             // Between samples, notice an app switch straight away; it costs one cheap look.
-            let Some(a) = lockin_core::frontmost() else { continue };
-            if last.elapsed().as_millis() as u64 + 20 < gap && a.name == last_app { continue; }
+            let Some((name, title)) = crate::os::front() else { continue };
+            if last.elapsed().as_millis() as u64 + 20 < gap && name == last_app { continue; }
             last = Instant::now();
-            last_app = a.name.clone();
-            if let Some(h) = HANDLE.get() { h.update_if(move |s, tx| s.sample(&a.name, &a.title, tx)); }
+            last_app = name.clone();
+            if let Some(h) = HANDLE.get() { h.update_if(move |s, tx| s.sample(&name, &title, tx)); }
         }
-    }).expect("tracker");
+    }).expect("tracker"); }
     // power source, and whether macOS lets us read window titles
     std::thread::Builder::new().name("power".into()).spawn(|| loop {
-        let (b, p, l) = power_source();
-        let ok = lockin_core::accessibility_trusted(false);
+        let (b, p, l) = crate::os::power();
+        let ok = crate::os::trusted();
         if let Some(h) = HANDLE.get() { h.update_if(move |s, _| { let c = s.trusted != ok; s.trusted = ok; s.power(b, p, l) || c }); }
-        std::thread::sleep(Duration::from_secs(60));
-    }).expect("power");
-}
-/// (on battery, charge %, Low Power Mode) from `pmset`.
-fn power_source() -> (bool, u32, bool) {
-    let run = |a: &[&str]| std::process::Command::new("/usr/bin/pmset").args(a).output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
-    let b = run(&["-g", "batt"]);
-    let pct = b.split('%').next().and_then(|s| s.rsplit(|c: char| !c.is_ascii_digit()).next()).and_then(|d| d.parse().ok()).unwrap_or(100);
-    let low = run(&["-g"]).lines().any(|l| { let l = l.trim(); (l.starts_with("lowpowermode") || l.starts_with("powermode")) && l.ends_with('1') });
-    (b.contains("'Battery Power'"), pct, low)
+        std::thread::park_timeout(Duration::from_secs(60));
+    }).map(|t| POWER.set(t.thread().clone())).expect("power").ok();
 }
